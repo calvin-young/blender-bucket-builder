@@ -204,8 +204,12 @@ def profile_pixels(rep, size=256, selected=None, scale=2):
     ring round the dot) and whose own share of each layer is drawn as a faint bar."""
     if rep is None or rep.layer_density is None or rep.height <= 0:
         return None
-    used = max(1, int(np.ceil(rep.height / rep.band - 1e-9)))
-    d = np.maximum(rep.layer_density[:used], 0.0)
+    packed_bands = max(1, int(np.ceil(rep.height / rep.band - 1e-9)))
+    # Packed height can exceed the build volume, but no density bands exist above it.
+    d = np.maximum(rep.layer_density[:packed_bands], 0.0)
+    used = d.size
+    if not used:
+        return None
     st = layer_stats(rep)
     xmax = max(float(d.max()), 0.05) * 1.08
     img = np.zeros((size, size, 4), np.float32)

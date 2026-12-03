@@ -216,9 +216,11 @@ operator asks first of a build:
   line carries a warning saying so; a part wholly outside is listed and left
   out.
 * **Peak Layer** and **Layer Spread**: the volume is cut into 1 mm layers;
-  the picture shows the density of every layer with the floor at the bottom,
-  and the spread is how much that varies (over a 5 mm window; 0 is perfectly
-  even).
+  the picture shows the measured layers with the floor at the bottom.
+  If a part extends above the build volume, the picture stops at the last
+  measured layer while the packed height and outside warning still report
+  the overhang. The spread is how much density varies (over a 5 mm window;
+  0 is perfectly even).
 * **Flat Faces Close** and **Flat Faces by Walls**: large flat faces (from
   50 x 50 mm) of two parts facing each other less than 10 mm apart,
   and large flat faces parallel to a side wall. Both invite surface defects

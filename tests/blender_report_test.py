@@ -275,6 +275,17 @@ def main():
     update()
     wait(mon, st)
 
+    # A part extending above the volume still has in-volume density bands to draw (#66).
+    vlo, vhi = volume(st)
+    x, y = ((vlo + vhi) * 0.5)[:2]
+    overflow = add_cube('Above top', (x, y, vhi[2] + 5.0))
+    update()
+    res = compare('above the volume', [a, b, c, overflow], mon, st)
+    check(res.height > res.layer_density.size * res.band,
+          'packed height exceeds the measured density bands')
+    check('Above top' in res.partial_parts, 'the overflow part is still flagged')
+    check(mon.report.pixels is not None, 'in-volume density bands still have a profile')
+
     # switching it off keeps the monitor but stops the work
     st.report_density = False
     update()
