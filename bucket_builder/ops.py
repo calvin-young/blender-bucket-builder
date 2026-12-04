@@ -1367,13 +1367,13 @@ class BUCKETBUILDER_OT_density_view(Operator):
         layout = self.layout
         mon = monitor.get(context.scene)
         res = mon.report.result if mon is not None else None
-        value = icons.get('profile')
+        value = icons.get('profile_big')
         if res is None or not value:
             layout.label(text="No density evaluated yet", icon='INFO')
             return
         layout.label(text="Layer Density", icon='GRAPH')
         split = layout.split(factor=0.62)
-        ui.draw_density_figure(split.column(), res, value, 15.0)
+        ui.draw_density_figure(split.column(), res, ui.figure.POPUP, props.settings(context.scene))
         col = split.column(align=True)
         for key, val, tone in report.rows(res):
             row = col.row()

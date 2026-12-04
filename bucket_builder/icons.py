@@ -85,19 +85,49 @@ def pixels(name, size=SIZE):
 PROFILE = 256
 
 
-def set_profile(pixels):
-    """Give the profile picture of the report its pixels (None: clear it)."""
-    icon = _ids.get('profile')
-    if icon is None:
-        return
-    try:
-        if pixels is None:
-            pixels = np.zeros((PROFILE, PROFILE, 4), dtype=np.float32)
-        flat = pixels.ravel().tolist()
-        icon.image_size = (PROFILE, PROFILE)      # (a large icon is drawn from the image, a small one from the icon)
-        icon.image_pixels_float = flat
-    except Exception as ex:
-        print('Bucket Builder: profile picture not set:', ex)
+def set_profile(pictures):
+    """Give the report's profile pictures their pixels: {icon name: (n, n, 4) pixels}, one per size
+    the panels draw it at (figure.render); None clears them."""
+    for name in ('profile', 'profile_big'):
+        icon = _ids.get(name)
+        if icon is None:
+            continue
+        try:
+            pixels = (pictures or {}).get(name)
+            if pixels is None:
+                pixels = np.zeros((PROFILE, PROFILE, 4), dtype=np.float32)
+            n = pixels.shape[0]
+            icon.image_size = (n, n)      # (a large icon is drawn from the image, a small one from the icon)
+            icon.image_pixels_float = pixels.ravel().tolist()
+        except Exception as ex:
+            print('Bucket Builder: profile picture not set:', ex)
+
+
+# The legend's markers, drawn like the plot's own (pack.plot): a dot, a ring, a line, a dashed line.
+def _legend_pixels(kind, color, size=SIZE):
+    c = (np.arange(size) + 0.5) * (2.0 / size) - 1.0
+    x, y = np.meshgrid(c, c)
+    px = 0.5 * size
+    if kind == 'dot':
+        d = np.hypot(x, y) - 0.42
+    elif kind == 'ring':
+        d = np.abs(np.hypot(x, y) - 0.5) - 0.1
+    else:
+        d = np.maximum(np.abs(x) - 0.09, np.abs(y) - 0.85)
+    alpha = np.clip(0.5 - d * px, 0.0, 1.0)
+    if kind == 'dash':
+        alpha *= (((y + 1.0) % 0.5) < 0.3)
+    out = np.empty((size, size, 4), dtype=np.float32)
+    out[..., :3] = np.asarray(color, dtype=np.float32) * alpha[..., None]
+    out[..., 3] = alpha
+    return out
+
+
+def _legend():
+    from .pack import plot
+    return {'lg_layer': ('dot', plot.BAR), 'lg_dense': ('dot', plot.DENSE), 'lg_sparse': ('dot', plot.SPARSE),
+            'lg_mean': ('line', plot.LINE), 'lg_pick': ('ring', plot.PICK),
+            'lg_limit': ('dash', plot.TARGET_COLORS[0]), 'lg_fewest': ('dash', plot.TARGET_COLORS[1])}
 
 
 def get(name):
@@ -122,10 +152,16 @@ def register():
             icon.icon_size = (SIZE, SIZE)
             icon.icon_pixels_float = pixels(name).ravel().tolist()
             _ids[name] = icon
-        icon = _pcoll.new("bucket_builder_profile")
-        icon.image_size = (PROFILE, PROFILE)
-        icon.image_pixels_float = np.zeros((PROFILE, PROFILE, 4), dtype=np.float32).ravel().tolist()
-        _ids['profile'] = icon
+        for name, (kind, color) in _legend().items():
+            icon = _pcoll.new("bucket_builder_" + name)
+            icon.icon_size = (SIZE, SIZE)
+            icon.icon_pixels_float = _legend_pixels(kind, color).ravel().tolist()
+            _ids[name] = icon
+        for name in ('profile', 'profile_big'):
+            icon = _pcoll.new("bucket_builder_" + name)
+            icon.image_size = (PROFILE, PROFILE)
+            icon.image_pixels_float = np.zeros((PROFILE, PROFILE, 4), dtype=np.float32).ravel().tolist()
+            _ids[name] = icon
     except Exception as ex:           # without them the sidebar uses Blender's own icons
         print("Bucket Builder: colored icons unavailable:", ex)
         _ids.clear()

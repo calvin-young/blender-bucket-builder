@@ -130,7 +130,7 @@ def step_dense():
     for i in range(12):
         bpy.ops.mesh.primitive_cube_add(size=40, location=(40 + 45 * (i % 4), 40 + 45 * (i // 4), 2.6))
         bpy.context.active_object.scale.z = 0.12
-    for i in range(6):
+    for i in range(9):      # (over the 10 % Max Density, #64)
         bpy.ops.mesh.primitive_cube_add(size=40, location=(40 + 45 * (i % 3), 40 + 45 * (i // 3), 160))
         bpy.context.active_object.scale.z = 0.12
     for o in bpy.context.view_layer.objects:

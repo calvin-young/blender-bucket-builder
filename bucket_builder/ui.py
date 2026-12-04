@@ -13,7 +13,8 @@ the sidebar where an object can be left out of the checks.
 import bpy
 from bpy.types import Panel, UIList
 
-from . import icons, monitor, ops, overlay, packing, props, report
+from . import figure, icons, monitor, ops, overlay, packing, props, report
+from .pack import multi, plot
 
 LIST_ROWS = 10
 IGNORED_ROWS = 12
@@ -517,22 +518,76 @@ class BUCKETBUILDER_PT_report(_Base, Panel):
             row = box.row(align=True)
             row.label(text="Layer Density", icon='GRAPH')
             row.operator("bucketbuilder.density_view", text="", icon='FULLSCREEN_ENTER', emboss=False)
-            draw_density_figure(box, res, value, 11.0)
+            draw_density_figure(box, res, figure.SIDEBAR, st)
 
 
-def draw_density_figure(layout, res, value, scale):
-    """The scatter, its axes labeled on the picture, and its legend one line each (they must read in
-    a narrow sidebar; the owner, 2026-11-23)."""
+def _legend_item(layout, icon, text):
+    iv = icons.get(icon)
+    if iv:
+        layout.label(text=text, icon_value=iv)
+    else:
+        layout.label(text=text)
+
+
+def draw_density_figure(layout, res, scale, st):
+    """The scatter (its axes labeled on the picture, in the interface font: figure.py), a legend of
+    swatches like Blender's own, and which rule marks a layer dense or sparse (#64; the owner,
+    2026-12-02: legend at a glance, the threshold said plainly)."""
+    name = 'profile_big' if scale > figure.SIDEBAR else 'profile'
+    value = icons.get(name)
+    ui = bpy.context.preferences.system.ui_scale or 1.0
+    try:
+        region_width = bpy.context.region.width
+    except Exception:
+        region_width = 280 * ui
+    if name == 'profile':
+        figure.note_room(name, region_width)
+    pixels = None
+    try:
+        rep = monitor.get(bpy.context.scene).report
+        pixels = (rep.pixels or {}).get(name)
+    except Exception:
+        pass
     row = layout.row()
     row.alignment = 'CENTER'
-    row.template_icon(icon_value=value, scale=scale)
-    # (the axes, their ranges and units are written on the picture: pack.plot)
+    row.template_icon(icon_value=value, scale=figure.icon_scale(pixels.shape[0]) if pixels is not None else scale)
+    stats = plot.layer_stats(res)
+    lim = figure.limit(st)
+    # a legend of markers like the plot's own, as many to a row as fit, then the targets
+    width = region_width / ui - figure.SIDEBAR_SPARE
+    if name == 'profile_big':
+        width = 300
+    grid = layout.grid_flow(row_major=True, columns=max(2, min(5, int(width // 74))), even_columns=True,
+                            even_rows=False, align=True)
+    for icon, text in (('lg_layer', "Layers"), ('lg_dense', "Dense"), ('lg_sparse', "Sparse"),
+                       ('lg_mean', "Mean"), ('lg_pick', "Selected")):
+        _legend_item(grid, icon, text)
+    grid = layout.grid_flow(row_major=True, columns=2 if width >= 290 else 1, even_columns=True,
+                            even_rows=False, align=True)
+    tg = figure.targets(st)
+    if lim:
+        _legend_item(grid, 'lg_limit', "Max Density %s" % tg[0][1])
+    if any(abs(v - multi.FEWEST_MAX_DENSITY) < 1e-6 for v, _ in tg):
+        _legend_item(grid, 'lg_fewest', "Fewest Buckets %g %%" % round(multi.FEWEST_MAX_DENSITY * 100.0, 1))
+    if stats is None:
+        return
     col = layout.column(align=True)
-    col.label(text="Bottom edge: the build plate")
-    col.label(text="Orange: dense layers")
-    col.label(text="Gray: sparse layers")
-    col.label(text="Line: the mean")
-    col.label(text="White: the selected parts")
+    col.scale_y = 0.85
+    dense, rule = plot.dense_rule(res, lim)
+    m, s, k = stats['mean'] * 100.0, stats['std'] * 100.0, plot.OUTLIER
+    if rule == 'target':
+        lines = ["Dense: over the %g %% target (Max Density)." % round(lim * 100.0, 1)]
+    elif rule == 'spread':
+        lines = ["Dense: over mean + %gσ = %.1f + %g × %.1f = %.1f %%%s." % (
+            k, m, k, s, dense * 100.0, (", as no layer is over the %g %% target" % round(lim * 100.0, 1)) if lim else "")]
+    else:
+        lines = []
+    if stats['n_sparse']:
+        lines.append("Sparse: under mean − %gσ = %.1f %%." % (k, max(stats['sparse'], 0.0) * 100.0))
+    import textwrap
+    for text in lines:
+        for line in textwrap.wrap(text, max(24, int(width / 6.3))):
+            col.label(text=line)
 
 
 # ---------------------------------------------------------------------------

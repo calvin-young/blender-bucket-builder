@@ -59,8 +59,10 @@ class BuildReport:
         self.dirty = True
         self.last_ms = 0.0
         self.t_job = 0.0
-        self.pixels = None            # the profile picture
+        self.pixels = None            # the profile pictures, {icon name: pixels} (figure.render)
         self.picked = frozenset()     # names of the selected parts, marked in the picture
+        self.settings = None          # the scene's settings at the last step (the targets on the plot)
+        self.look = None              # the interface size and targets the pictures were drawn for
         self._ex = None
         self.workers = max(1, metrics.default_workers() - 1)
 
@@ -104,7 +106,24 @@ class BuildReport:
         known = {r.name for r in (res.parts or ())}
         if not (names & known) and not (had & known):
             return False                # (nothing in the picture changes)
-        self.pixels = plot.profile_pixels(res, selected=names)
+        self._draw(res)
+        return True
+
+    def _draw(self, res):
+        from . import figure
+        self.look = (figure.key(), tuple(figure.targets(self.settings)))
+        self.pixels = figure.render(res, self.picked, self.settings)
+
+    def restyle(self, st):
+        """The interface scale or font size, or the density limit, changed: draw the pictures again
+        at the new size (True if they were redrawn)."""
+        from . import figure
+        if self.result is None or self.pixels is None:
+            return False
+        self.settings = st
+        if (figure.key(), tuple(figure.targets(st))) == self.look:
+            return False
+        self._draw(self.result)
         return True
 
     # ------------------------------------------------------------ collecting
@@ -146,7 +165,8 @@ class BuildReport:
         if self.result is not None and getattr(self.result, 'target', None) != target:
             # the density target the dense layers are judged by (#64): no new measurement needed
             self.result.target = target
-            self.pixels = plot.profile_pixels(self.result, selected=self.picked)
+            self.settings = st
+            self._draw(self.result)
             self.serial += 1
             changed = True
         if self.future is not None:
@@ -170,7 +190,8 @@ class BuildReport:
                 self.result_sig = sig
                 self.incomplete = self.job_incomplete
                 self.serial += 1
-                self.pixels = plot.profile_pixels(res, selected=self.picked)
+                self.settings = st
+                self._draw(res)
                 changed = True
             else:
                 self.dirty = True                # more to read, or the final pass

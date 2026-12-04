@@ -37,6 +37,13 @@ before 1.6.4 are in `AGENTS.md` ("Working notes: state") and the GitHub releases
 * **Dense Layers warns about layers over the density target** (#64): the Build Report's warning and
   the orange dots now mean "over Max Density". Only when no layer is over it, layers far above the mean
   (+ 1.5 standard deviations) show as a softer note, saying which rule it is.
+* **The Layer Density plot reads like part of Blender** (Calvin, 2026-12-02): its numbers and axis names are
+  in the interface font at the interface scale, drawn 1:1 (they were a blocky bitmap font, scaled); a
+  second axis on the right gives the layer number; the mean's value sits under its line; dashed lines
+  mark Max Density and the 20 % Fewest Buckets target, always in range; the legend is a row of colored
+  markers, and a line under it says which rule marks layers dense, with the numbers (mean + 1.5σ spelled
+  out). "Bottom edge: the build plate" is gone.
+* **Fixed: parts reaching above the volume broke the density plot** (#66) with an IndexError on every check.
 * **Sharp Density Change** in the Build Report (#63, PQ-15): a warning when the layer density changes by
   more than 15 points within 5 mm, up or down, the empty powder above the build included (an array of
   cubes all ending at one height). A check only for now; the packer doesn't stagger tops yet.

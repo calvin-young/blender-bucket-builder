@@ -26,6 +26,7 @@ Cursor and Gemini CLI read it directly.
     python3 tests/test_tritri.py
     python3 tests/test_world.py          # against brute force, about 10 minutes
     python3 tests/test_pack_meshio.py; python3 tests/test_pack_metrics.py; python3 tests/test_pack_cli.py
+    python3 tests/test_pack_plot.py      # the Layer Density picture: dense rule (#64), the targets
     python3 tests/test_private_guard.py  # nothing from benchmarks/private/ is committed
     python3 tests/test_engine_boundary.py   # core/ and pack/ import nothing from Blender
     python3 tests/test_match.py          # Replace Part's matching: shape keys, rigid moves, fitting a rebuild

@@ -5,6 +5,19 @@ still open. The details are in `AGENTS.md` (Implementation notes).
 
 ## Decisions
 
+**Layer Density plot: words drawn with blf into the icon, the icon made at its drawn size** (2026-12-02)
+- Context: the plot is a preview icon in a panel, so its axis labels are pixels. A 5 x 7 bitmap font in
+  a 256-pixel picture, scaled by Blender to 212 pixels (220 less the preview's 4-pixel padding) at 1x,
+  read as "a weird font" (Calvin).
+- Decision: `figure.py` draws every label with `blf.bind_imbuf` in the interface font at
+  points x interface scale, and makes the picture exactly the size the panel draws it (less in a
+  narrow sidebar, measured from the region's width), so it is drawn 1:1. It is redrawn when the
+  scale, the width or Max Density changes. pack/plot.py stays free of bpy and takes the font as a
+  function; the bitmap font remains only for tests without Blender.
+- Rejected: drawing the labels as panel labels around the icon (no rotated text, no placing a number
+  under the mean line); a GPU draw handler on the sidebar (panels' positions are not known to it).
+- The legend uses small drawn icons as swatches in a grid, as many to a row as fit.
+
 **Own collision engine instead of Blender's BVHTree**
 - Context: results must follow the mouse during a drag.
 - Decision: a NumPy engine with one tree per unique mesh, translation applied at query time, so dragging rebuilds nothing.

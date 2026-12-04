@@ -219,6 +219,15 @@ operator asks first of a build:
   the picture shows the density of every layer with the floor at the bottom,
   and the spread is how much that varies (over a 5 mm window; 0 is perfectly
   even).
+* **The Layer Density picture**: one dot per layer, height in mm up the left
+  edge and the layer number up the right, density in percent along the
+  bottom, with the mean's value under its line. Dashed lines mark the
+  density targets, **Max Density** and the 20 % of Compare Layouts' Fewest
+  Buckets. Orange dots are dense layers: those over Max Density, or, when
+  none is, those more than 1.5 standard deviations above the mean (the line
+  under the legend says which, with the numbers). Gray dots are sparse
+  layers, white rings the selected parts' layers. The arrow button opens it
+  larger.
 * **Flat Faces Close** and **Flat Faces by Walls**: large flat faces (from
   50 x 50 mm) of two parts facing each other less than 10 mm apart,
   and large flat faces parallel to a side wall. Both invite surface defects

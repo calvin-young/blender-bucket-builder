@@ -223,20 +223,20 @@ def main():
     check(len(bands) >= 1 and bands[0][0] < 5.0, 'the floor of plates is a dense band', bands)
     # the plot (the owner, 2026-11-30): its axes are labeled on the picture, and selecting a part marks its layers
     rep = mon.report
-    px = rep.pixels
-    check(px is not None and px.shape[0] == bc.icons.PROFILE and float(px[:16, 40:, 3].max()) > 0.5
+    px = (rep.pixels or {}).get('profile')
+    check(px is not None and px.shape[0] == bc.figure.sizes()['profile'] and float(px[:16, 40:, 3].max()) > 0.5
           and float(px[40:, :16, 3].max()) > 0.5, 'the axes carry their words, under and left of the plot')
     for o in bpy.context.view_layer.objects:
         o.select_set(False)
     mon.tick(scene(), bpy.context.view_layer.depsgraph, bpy.context.view_layer, live=False, relaxed=True, pace=0.0)
-    before = rep.pixels.copy()
+    before = rep.pixels['profile'].copy()
     tall.select_set(True)
     mon.tick(scene(), bpy.context.view_layer.depsgraph, bpy.context.view_layer, live=False, relaxed=True, pace=0.0)
-    check(rep.picked == frozenset({'Tall'}) and not np.array_equal(before, rep.pixels),
+    check(rep.picked == frozenset({'Tall'}) and not np.array_equal(before, rep.pixels['profile']),
           'selecting a part marks its layers in the plot')
     tall.select_set(False)
     mon.tick(scene(), bpy.context.view_layer.depsgraph, bpy.context.view_layer, live=False, relaxed=True, pace=0.0)
-    check(np.array_equal(before, rep.pixels), 'and unmarks them when it is deselected')
+    check(np.array_equal(before, rep.pixels['profile']), 'and unmarks them when it is deselected')
     # with Crosscut (a stand-in for its interface, 0.24.0): Show Dense Layers puts a section through the
     # middle of the densest band, and gives it back when turned off
     import types

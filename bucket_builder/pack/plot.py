@@ -2,9 +2,11 @@
 """The layer-density profile as a small picture (float RGBA, premultiplied).
 
 Height runs up the picture, density to the right. Each layer band is a dot (a scatter, the owner,
-2026-11-20: a line was hard to read with big swings); dots denser than the mean by more than
-OUTLIER standard deviations are drawn in the warning color, sparser ones gray. A thin line marks
-the mean. No `bpy`: the sidebar hands the pixels to an icon.
+2026-11-20: a line was hard to read with big swings); dense dots are drawn in the warning color
+(over the target density, or, if no layer is, over the mean by more than OUTLIER standard
+deviations: `dense_rule`, #64), sparse ones gray. A thin line marks
+the mean, dashed lines the density targets. No `bpy`: the sidebar hands the pixels to an icon
+(and draws the words with Blender's own font, `figure.py`).
 """
 
 import numpy as np
@@ -121,9 +123,9 @@ def density_steps(rep, change=None, window_mm=None):
     return out
 
 
-# A small bitmap font for the axis labels (5 x 7 cells, g and y reach 2 rows below the line): the
-# picture is an icon, so its words are drawn into its pixels (the owner, 2026-11-30: labels with units
-# on the plot itself).
+# A small bitmap font for the axis labels (5 x 7 cells, g and y reach 2 rows below the line), used only
+# where Blender's font is not at hand (tests without Blender): in the sidebar its blocky letters, blown
+# up by the icon's scaling, read badly (the owner, 2026-12-02), so figure.py draws them with blf.
 _GLYPHS = {
     '0': ".###. #...# #...# #...# #...# #...# .###.", '1': "..#.. .##.. ..#.. ..#.. ..#.. ..#.. .###.",
     '2': ".###. #...# ....# ...#. ..#.. .#... #####", '3': "####. ....# ....# .###. ....# ....# ####.",
@@ -133,6 +135,8 @@ _GLYPHS = {
     '.': ". . . . . . #", ' ': "... ... ... ... ... ... ...",
     '%': "##..# ##.#. ...#. ..#.. .#... .#.## #..##",
     '(': "..# .#. #.. #.. #.. .#. ..#", ')': "#.. .#. ..# ..# ..# .#. #..",
+    'L': "#.... #.... #.... #.... #.... #.... #####", 'a': "..... ..... .###. ....# .#### #...# .####",
+    'r': "..... ..... #.##. ##..# #.... #.... #....",
     'H': "#...# #...# #...# ##### #...# #...# #...#", 'D': "####. #...# #...# #...# #...# #...# ####.",
     'e': "..... ..... .###. #...# ##### #.... .###.", 'i': "# . # # # # #",
     'g': "..... ..... .#### #...# #...# .#### ....# ....# .###.",
@@ -163,21 +167,36 @@ def text_mask(text, scale=2):
     return np.kron(m, np.ones((scale, scale), np.float32))
 
 
-def _axis_line(length, left, middle, right, scale):
-    """One axis's words on a line of `length` pixels: the low end, the name with its unit centered,
-    the high end (a mask, first row at the top)."""
-    rows = _ROWS * scale
-    line = np.zeros((rows, length), np.float32)
-    for text, where in ((left, 'l'), (middle, 'c'), (right, 'r')):
-        m = text_mask(text, scale)[:, :length]
-        w = m.shape[1]
-        x = 0 if where == 'l' else length - w if where == 'r' else max(0, (length - w) // 2)
-        line[:, x:x + w] = np.maximum(line[:, x:x + w], m)
-    return line
+def dense_rule(rep, target=None):
+    """Which layers the picture marks as dense, as `layer_stats` judges them (#64): over the density
+    target if any layer is, else over mean + OUTLIER standard deviations. (threshold, 'target' |
+    'spread'), or (None, None) when no layer is dense."""
+    st = layer_stats(rep, target)
+    if st is None or not st['n_dense']:
+        return None, None
+    return st['dense'], st['rule']
 
 
-def _end(v):
+def _fmt(v):
+    """A density in percent, or a height, for an axis: whole above 10, one decimal below."""
     return '%.0f' % v if v >= 9.95 else '%.1f' % v
+
+
+def _put(img, mask, x, y, color, alpha=1.0):
+    """Blend a text mask (first row at the top) into the picture (first row at the bottom) with
+    its top-left corner at column x, row y counted from the bottom; clipped at the edges."""
+    m = mask[::-1]
+    rows, cols = m.shape
+    H, W = img.shape[:2]
+    x, y0 = int(round(x)), int(round(y)) - rows
+    a0, b0 = max(0, -y0), max(0, -x)
+    a1, b1 = min(rows, H - y0), min(cols, W - x)
+    if a1 <= a0 or b1 <= b0:
+        return
+    _blend(img[y0 + a0:y0 + a1, x + b0:x + b1], m[a0:a1, b0:b1], color, alpha)
+
+
+TARGET_COLORS = ((0.35, 0.85, 0.45), (0.78, 0.6, 1.0))   # the density limit, the Fewest Buckets target
 
 
 TEXT = (0.85, 0.85, 0.85)
@@ -197,29 +216,50 @@ def selected_share(rep, names):
     return None if out is None else out / (rep.area * rep.band)
 
 
-def profile_pixels(rep, size=256, selected=None, scale=2):
+def profile_pixels(rep, size=256, selected=None, scale=2, targets=(), text=None, dense_target=None):
     """(size, size, 4) float32, the first row at the bottom, or None if the report has no profile.
-    The x scale is the peak layer (at least 5 %). The axes are labeled along the left and bottom
-    edges, each with its range and unit. `selected`: names of parts whose layers are marked (a
-    ring round the dot) and whose own share of each layer is drawn as a faint bar."""
+
+    Height runs up the picture (mm on the left axis, the layer number on the right), density to the
+    right (percent); the x range takes in the peak layer and the targets. `selected`: names of parts
+    whose layers are marked (a ring round the dot) and whose own share of each layer is drawn as a
+    faint bar. `targets`: [(density, label)] drawn as dashed lines, labeled above the plot.
+    `dense_target`: the density over which layers count as dense (`dense_rule`). `text`: a function
+    from a string to a mask (rows, cols; first row at the top): the sidebar passes Blender's own
+    interface font at the interface scale; without it a small bitmap font is used."""
     if rep is None or rep.layer_density is None or rep.height <= 0:
         return None
-    used = max(1, int(np.ceil(rep.height / rep.band - 1e-9)))
+    if text is None:
+        text = lambda t: text_mask(t, scale)        # noqa: E731
+    # (parts reaching above the volume: the profile stops at the volume's top, #66)
+    used = max(1, min(int(np.ceil(rep.height / rep.band - 1e-9)), len(rep.layer_density)))
     d = np.maximum(rep.layer_density[:used], 0.0)
     st = layer_stats(rep)
-    xmax = max(float(d.max()), 0.05) * 1.08
+    targets = [(float(v), lab) for v, lab in (targets or ()) if v and v > 0]
+    xmax = max([float(d.max()), 0.05] + [v for v, _ in targets]) * 1.08
+    top = used * rep.band
     img = np.zeros((size, size, 4), np.float32)
-    pad = 3
-    margin = _ROWS * scale + 3          # one line of text under the plot and one left of it
-    h = size - pad - margin
-    w = size - pad - margin
+    row = text('0').shape[0]                         # one line of text
+    gap = max(2, row // 5)
+    left_ticks = [text(_fmt(top))]                  # (0 is the corner, under the x axis's 0)
+    right_ticks = [text('%d' % used)]
+    title_l, title_r = np.rot90(text('Height (mm)')), np.rot90(text('Layer'))
+    x0 = 1 + title_l.shape[1] + gap + max(m.shape[1] for m in left_ticks) + gap
+    w = size - x0 - (gap + max(m.shape[1] for m in right_ticks) + gap + title_r.shape[1] + 1)
+    y0 = 2 * row + gap                               # tick numbers and the title under the plot
+    h = size - y0 - (row + gap if targets else row // 2)
+    if w < 16 or h < 16:
+        return None
     canvas = np.zeros((h, w, 4), np.float32)
     _blend(canvas, np.ones((h, w), np.float32), BACK, 0.28)
     cols = np.arange(w)[None, :]
+    rows_ = np.arange(h)[:, None]
     for q in (0.25, 0.5, 0.75):
         _blend(canvas, (np.abs(cols - q * w) < 0.6) * np.ones((h, 1)), GRID, 0.25)
+    for (v, _), c in zip(targets, TARGET_COLORS):
+        dash = ((rows_ // 4) % 2 == 0).astype(np.float32)
+        _blend(canvas, (np.abs(cols - v / xmax * w) < 0.75) * dash, c, 0.9)
     if st is not None:
-        _blend(canvas, (np.abs(cols - st['mean'] / xmax * w) < 0.6) * np.ones((h, 1)), LINE, 0.6)
+        _blend(canvas, (np.abs(cols - st['mean'] / xmax * w) < 0.6) * np.ones((h, 1)), LINE, 0.7)
     yy, xx = np.mgrid[0:h, 0:w]
     share = selected_share(rep, selected)
     picked = np.zeros(used, bool)
@@ -234,20 +274,23 @@ def profile_pixels(rep, size=256, selected=None, scale=2):
     ys = (np.arange(used) + 0.5) / used * h - 0.5
     xs = d / xmax * w
     color = np.zeros((used, 3), np.float32) + np.asarray(BAR, np.float32)
-    if st is not None and (st['std'] > 0 or st['rule'] == 'target'):
-        color[d > st['dense']] = DENSE
+    if st is not None and st['std'] > 0:
         color[(d < st['sparse']) & (np.arange(used) * rep.band >= getattr(rep, 'bottom', 0.0))] = SPARSE
+    if dense_target is None:
+        dense_target, _ = dense_rule(rep)
+    if dense_target is not None:
+        color[d > dense_target] = DENSE
 
     def stamp(sel, f):
         mask = np.zeros((h, w), np.float32)
         for y, x in zip(ys[sel], xs[sel]):
-            y0, y1 = int(max(0, y - 5)), int(min(h, y + 6))
-            x0, x1 = int(max(0, x - 5)), int(min(w, x + 6))
-            dd = np.sqrt((yy[y0:y1, x0:x1] - y) ** 2 + (xx[y0:y1, x0:x1] - x) ** 2)
-            mask[y0:y1, x0:x1] = np.maximum(mask[y0:y1, x0:x1], f(dd))
+            ya, yb = int(max(0, y - 5)), int(min(h, y + 6))
+            xa, xb = int(max(0, x - 5)), int(min(w, x + 6))
+            dd = np.sqrt((yy[ya:yb, xa:xb] - y) ** 2 + (xx[ya:yb, xa:xb] - x) ** 2)
+            mask[ya:yb, xa:xb] = np.maximum(mask[ya:yb, xa:xb], f(dd))
         return mask
 
-    # a dark rim under every dot first, so dots read over the grid, the mean line and each other
+    # a dark rim under every dot first, so dots read over the grid, the lines and each other
     everything = np.ones(used, bool)
     _blend(canvas, stamp(everything, lambda dd: np.clip(r + 1.5 - dd, 0.0, 1.0)), BACK, 0.55)
     for c in {tuple(v) for v in color.tolist()}:
@@ -256,17 +299,49 @@ def profile_pixels(rep, size=256, selected=None, scale=2):
     if picked.any():
         ring = r + 1.8
         _blend(canvas, stamp(picked, lambda dd: np.clip(1.0 - np.abs(dd - ring), 0.0, 1.0)), PICK, 0.95)
-    # floor line
+    # floor line: the build plate
     canvas[0, :, :3] = canvas[0, :, :3] * 0.4 + 0.6
     canvas[0, :, 3] = 1.0
-    x0, y0 = margin, margin
     img[y0:y0 + h, x0:x0 + w] = canvas
-    # the axes' words: under the plot left to right, left of it bottom to top
-    top = used * rep.band
-    under = _axis_line(w, '0', 'Density  %', _end(xmax * 100.0), scale)[::-1]
-    _blend(img[1:1 + under.shape[0], x0:x0 + w], under, TEXT, 1.0)
-    side = np.rot90(_axis_line(h, '0', 'Height  mm', _end(top), scale))[::-1]
-    _blend(img[y0:y0 + h, 1:1 + side.shape[1]], side, TEXT, 1.0)
+
+    # the words: numbers under the plot (0, the mean under its line, the end), then the title
+    def at(v):
+        return x0 + v / xmax * w
+
+    labels = []                                      # (mask, left x, color), first come first placed
+    if st is not None:
+        m = text(_fmt(st['mean'] * 100.0))
+        labels.append((m, at(st['mean']) - m.shape[1] / 2.0, LINE))
+    m = text('0')
+    labels.append((m, x0 - m.shape[1] / 2.0, TEXT))
+    m = text(_fmt(xmax * 100.0))
+    labels.append((m, x0 + w - m.shape[1] / 2.0, TEXT))
+    taken = []
+    for m, x, c in labels:
+        x = min(max(x, 0), size - m.shape[1])
+        if any(x < b + gap and a < x + m.shape[1] + gap for a, b in taken):
+            continue
+        taken.append((x, x + m.shape[1]))
+        _put(img, m, x, y0 - 1, c)
+    m = text('Density (%)')
+    _put(img, m, x0 + (w - m.shape[1]) / 2.0, row + gap // 2, TEXT)
+    # the targets, labeled above their lines
+    taken = []
+    for (v, lab), c in zip(targets, TARGET_COLORS):
+        m = text(lab)
+        for x in (at(v) - m.shape[1] / 2.0, at(v) + 1, at(v) - m.shape[1]):   # centered, else beside
+            x = min(max(x, 0), size - m.shape[1])
+            if not any(x < b + gap and a < x + m.shape[1] + gap for a, b in taken):
+                taken.append((x, x + m.shape[1]))
+                _put(img, m, x, size - 1, c)
+                break
+    # height on the left (mm), the layer number on the right; the axis names turned upright
+    m = left_ticks[0]
+    _put(img, m, x0 - gap - m.shape[1], min(y0 + h, size - 1), TEXT)
+    m = right_ticks[0]
+    _put(img, m, x0 + w + gap, min(y0 + h, size - 1), TEXT)
+    _put(img, title_l, 1, y0 + (h + title_l.shape[0]) / 2.0, TEXT)
+    _put(img, title_r, size - 1 - title_r.shape[1], y0 + (h + title_r.shape[0]) / 2.0, TEXT)
     # premultiply by alpha, as Blender wants the pixels of an icon
     img[..., :3] *= img[..., 3:]
     return img

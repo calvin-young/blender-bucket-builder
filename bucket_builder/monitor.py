@@ -1354,6 +1354,10 @@ class Monitor:
                 from . import icons
                 icons.set_profile(self.report.pixels)   # (the selected parts' layers, marked)
                 changed = True
+            if self.report.restyle(st):                 # (the interface scale or the density limit changed)
+                from . import icons
+                icons.set_profile(self.report.pixels)
+                changed = True
         if self.world.version != self.seen_version:
             self.seen_version = self.world.version
             sync_rows(self)
