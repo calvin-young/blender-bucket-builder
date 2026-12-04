@@ -713,7 +713,7 @@ images tagged `bb_label_copy`, on per-copy materials tagged `bb_label_owner` / `
 template is a real Decal Press decal whose text is `888888` (+ prefix). Drawn with Decal Press's
 `decal_pixels` on its settings with the text swapped (`labels._Text`). Tested headless with Decal Press
 0.9.0 from a profile of its own; not yet tried in a window, with undo, or through 3MF export. Drawing is
-about 40 ms per copy (200 copies: 8 s to attach). Screenshots: `docs/images/labels/`.
+about 40 ms per copy (200 copies: 8 s to attach). Screenshots: `docs/images/labels/` (location-and-rotation-labels.png: Both, synthetic).
 
 **Next (2026-11-11, the owner's notes):** issues #28 - #40: overlay
 drawing order, inside-out and non-manifold checks, hidden parts by
