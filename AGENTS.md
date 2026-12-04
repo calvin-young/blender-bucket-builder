@@ -49,7 +49,8 @@ Cursor and Gemini CLI read it directly.
     blender --background --python tests/blender_report_test.py   # Build Report
     blender --background --python tests/blender_pack_test.py     # the Pack operator
     blender --background --python tests/blender_export_test.py   # Export Print File, round trip
-    blender --background --python tests/blender_labels_test.py   # location labels (needs Decal Press in the profile; -- --count 200 for timings)
+    blender --background --python tests/blender_labels_test.py   # labels (needs Decal Press in the profile; -- --count 200 for timings)
+    # window: SDL_VIDEO_FORCE_EGL=1 bash tests/gui_on_xvfb.sh blender out blender_gui_labels.py  (Add Label with a click, undo/redo, the 1.9.0 undo crash)
     blender --background --python tests/blender_buckets_test.py  # several buckets: make, switch, export, delete
     blender --background --python tests/blender_overflow_test.py # Overflow Into New Buckets, Compare Layouts, Keep
     blender --background --python tests/blender_gpu_test.py -- out   # overlay, off screen
@@ -708,7 +709,9 @@ polls the stop file 20 times a second, a cancelled job terminates its pool's pro
 **2026-12-03/04 (unreleased on main).** Location and rotation labels (#70, #71; design
 `docs/proposals/dynamic-labels.md`; serials #39 still to build). `Mesh.bucket_builder_label`: `on`, `shows`
 (LOCATION / ROTATION / BOTH), `template`, `line_mm`, `prefix`; Both = two lines drawn in halves of a
-template box twice as high (`labels.label_pixels`). Per-copy images are plain
+template box twice as high (`labels.label_pixels`). Add Label watches Decal Press's `_place_handles` (set
+while its placer runs) and attaches the decal it made. Never keep Blender structs (scene settings, images)
+between timer ticks: undo frees them (1.9.0's crash: `report.settings`, now `figure.snapshot`). Per-copy images are plain
 images tagged `bb_label_copy`, on per-copy materials tagged `bb_label_owner` / `bb_label_image`; the
 template is a real Decal Press decal whose text is `888888` (+ prefix). Drawn with Decal Press's
 `decal_pixels` on its settings with the text swapped (`labels._Text`). Tested headless with Decal Press

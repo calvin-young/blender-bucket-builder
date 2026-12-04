@@ -163,10 +163,15 @@ under 2 mm), and Make Copies (#54) with a Label field.
 ## The first slice (built, unreleased)
 
 * `bucket_builder/labels.py`: Labels panel (Bucket Packer tab, closed by default): *Get Decal
-  Press* (when missing: opens its releases page in the browser; drag the zip into Blender), *Place
-  Label* (Decal Press's Place Decal with `888888` at 3 mm), *Shows* Location / Rotation / Both,
-  *Make Label* (the active part's last text decal becomes the template), *Prefix*, *Update
-  Labels*, *Remove Label*, and "This one: 505050 / GAS" for the active part.
+  Press* (when missing: opens its releases page in the browser; drag the zip into Blender);
+  *Shows* Location / Rotation / Both, *Prefix*, *Letter Height*, then **Add Label**: Decal Press's
+  placer starts with the right sample text, and when it finishes the new decal becomes the label of
+  every copy (one step, the owner's request of 2026-12-04; 1.9.0 had Place Label then Make Label).
+  *Use Its Decal* takes a text decal already on the part. *Update Labels*, *Remove Label*, and
+  "This one: 505050 / GAS" for the active part.
+* Solid view: Blender doesn't show layered textures there, and Decal Press only draws its own
+  decals, so the copies' label images are drawn by Bucket Builder the same way (one batch per mesh,
+  each copy with its own image).
 * **No network code** (decided, owner 2026-12-04): the add-on downloads nothing; the one web page
   it opens is Decal Press's releases page, in the browser, on that button (`tests/test_privacy.py`).
   Once the add-ons are on the Blender extensions platform, the dependency can be handled there.

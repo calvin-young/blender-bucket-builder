@@ -5,6 +5,15 @@ before 1.6.4 are in `AGENTS.md` ("Working notes: state") and the GitHub releases
 
 ## Unreleased
 
+* **Fixed: Blender could crash on Undo** (1.9.0, Windows) while the Build Report was on: it kept the
+  scene's settings between steps, and undo frees them. It now keeps plain values. Labels no longer
+  touch anything in the undo handler either; they catch up a moment later.
+* **Labels: one step.** Choose what the label shows (Location, Rotation or Both), a prefix and the
+  letter height, press **Add Label**, click on the part: every copy gets its label at once. (Place
+  Label then Make Label is gone; a part that already has a text decal offers *Use Its Decal*.)
+* **Fixed: labels didn't show on the copies in Solid view** (Blender's Solid view doesn't show layered
+  textures; Bucket Builder now draws them as Decal Press draws its decals), and Add Label failed with
+  Decal Press 0.10.0, which has no Replace mode, or when Decal Press was being reinstalled.
 * **Dense builds pack much sooner.** 20 parts of 2 M triangles each (40 M in all): first layout 256 s
   -> 5 s, whole run 327 s -> 17 s with a 30 s limit, same layout. The print-quality face check, the
   nesting-stack check and each orientation's size no longer go over every triangle or vertex again and
