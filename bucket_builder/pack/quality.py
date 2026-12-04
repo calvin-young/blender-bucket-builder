@@ -79,8 +79,15 @@ def flat_faces(verts, tris, A, min_area=MIN_AREA):
     qn = np.rint(nrm * 20.0).astype(np.int64)                    # (about 3 degrees)
     off = np.einsum('ij,ij->i', nrm, T[:, 0])
     qd = np.rint(off / 0.5).astype(np.int64)
-    key = np.column_stack([qn, qd])
-    uniq, inv = np.unique(key, axis=0, return_inverse=True)
+    # one int64 key per triangle in the same lexicographic order as the rows (qn, qd): sorting
+    # one column is about 20 x faster than np.unique(axis=0) on millions of triangles
+    q0 = qd.min()
+    span = int(qd.max() - q0) + 1
+    code = ((qn[:, 0] + 20) * 41 + (qn[:, 1] + 20)) * 41 + (qn[:, 2] + 20)
+    if span < (2 ** 62) // 68921:
+        uniq, inv = np.unique(code * span + (qd - q0), return_inverse=True)
+    else:
+        uniq, inv = np.unique(np.column_stack([qn, qd]), axis=0, return_inverse=True)
     inv = inv.ravel()
     tot = np.bincount(inv, weights=ar, minlength=len(uniq))
     big = np.nonzero(tot >= min_area)[0]

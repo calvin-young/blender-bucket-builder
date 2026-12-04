@@ -21,7 +21,7 @@ import numpy as np
 
 from . import metrics, stop, voxel
 from .bucket import Bucket
-from .problem import Placement, Result, orientations
+from .problem import Placement, Result, extreme_points, orientations
 
 CLOUD_FROM = 200_000          # triangles: larger meshes that turn are voxelized from a cloud
 CLOUD_MAX_CELLS = 300_000_000  # local cells: beyond this the cloud's grid is too big
@@ -186,7 +186,7 @@ class Greedy:
             # cost more than the search); the extent from the vertices
             cnt = g.solid.sum(axis=(0, 1)).astype(np.float64)
             p.profile = cnt * (vol / max(cnt.sum(), 1.0))
-            z = np.asarray(part.mesh.verts) @ A[2]
+            z = extreme_points(part.mesh) @ A[2]
             p.z_lo = float(z.min()) - g.origin[2]
             p.z_hi = float(z.max()) - g.origin[2]
         p.key = ('pose', id(self), i, k)
@@ -397,7 +397,7 @@ class Greedy:
         key = (i, k)
         ext = self._extent.get(key)
         if ext is None:
-            V = np.asarray(self.parts[i].mesh.verts, float) @ np.asarray(self.orients(i)[k]).T
+            V = extreme_points(self.parts[i].mesh) @ np.asarray(self.orients(i)[k]).T
             ext = self._extent[key] = V.max(axis=0) - V.min(axis=0)
         room = (bucket.ihi - bucket.ilo + 1) * bucket.h
         return bool(np.all(ext <= room + 1e-9))
@@ -486,7 +486,7 @@ class Greedy:
         """(part index, copy) in the order they go in."""
         keys = []
         for i, part in enumerate(self.parts):
-            V = np.asarray(part.mesh.verts) @ np.asarray(part.base, float).T
+            V = extreme_points(part.mesh) @ np.asarray(part.base, float).T
             size = float(np.prod(V.max(0) - V.min(0))) if len(V) else 0.0
             keys.append((part.tier, -size, i))
         out = []

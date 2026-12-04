@@ -40,7 +40,7 @@ import numpy as np
 
 from . import metrics, score as S, stop as _stop
 from .greedy import Greedy
-from .problem import Placement, Result
+from .problem import Placement, Result, extreme_points, z_turn_ok
 
 
 def len_members(F):
@@ -299,18 +299,20 @@ class Job:
         if group is None:
             return
         self.stage = ('stacks', 0, 1)
-        if self.s.flat_rules and self.s.flat_pair_weight and any(self._has_flat_faces(i) for i in range(len(self.parts))):
+        if self.s.flat_rules and self.s.flat_pair_weight and self._any_faces():
             return                  # (flat faces close together are what the print-quality rules avoid)
         t0 = self.elapsed
         modes = {p.mode for p in self.parts}
         turns = 'free' if modes == {'free'} else modes.pop()
+        if turns == 'z' and not (z_turn_ok(90.0, self.s.z_step) and z_turn_ok(180.0, self.s.z_step)):
+            turns = 'fixed'         # (#72: the stacks' quarter and half turns only when the Turn Step allows them)
         got = stack.build([self.parts[q[0]].mesh for q, _ in group], [R for _, R in group],
                           self.s.pack_lo, self.s.pack_hi, self.s.gap, self.s.wall_gap, log=self.log, turns=turns)
         if got is None:
             return
         vol = sum(abs(float(metrics.mesh_stats(self.parts[q[0]].mesh)[0])) * abs(float(np.linalg.det(R))) for q, R in group)
         area = float(np.prod((self.s.vhi - self.s.vlo)[:2]))
-        low = min(float((np.asarray(self.parts[q[0]].mesh.verts, float) @ got['matrices'][n][:3, :3].T)[:, 2].min()
+        low = min(float((extreme_points(self.parts[q[0]].mesh) @ got['matrices'][n][:3, :3].T)[:, 2].min()
                         + got['matrices'][n][2, 3]) for n, (q, _) in enumerate(group)) - float(self.s.vlo[2])
         density = vol / (area * (got['height'] - low))
         if self.s.max_density and density > self.s.max_density:
@@ -329,11 +331,6 @@ class Job:
         if self.budget is not None:
             self.budget = min(self.budget, self.elapsed + self.STACK_MORE * self.budget)
 
-    def _has_flat_faces(self, i):
-        from . import quality
-        m = self.parts[i].mesh
-        return len(quality.flat_faces(m.verts, m.tris, np.eye(3))) > 0
-
     BOX_FROM = 200            # copies above which the box pass is skipped (its check is quadratic)
     BOX_MORE = 0.5            # of the time set: what the search gets once every part is in by its box
 
@@ -348,12 +345,13 @@ class Job:
         if self.s.flat_rules and self.s.flat_top_weight:
             # with faces facing up counted, a box may only take the turns that face the least area up
             def face_cost(i, A):
-                m = self.parts[i].mesh
-                return quality.top_area(quality.flat_faces(m.verts, m.tris, A))[1]
+                f = self._faces_at(i, A)
+                return 0.0 if f is None else quality.top_area(f)[1]
         def on_step(k, n):
             self.stage = ('analyze', k, n)
         got = boxpack.pack(self.parts, self.copies, self.s.pack_lo, self.s.pack_hi, self.s.gap, self.s.wall_gap,
-                           face_cost=face_cost, on_step=on_step, allow_partial=True)
+                           face_cost=face_cost, on_step=on_step, allow_partial=True,
+                           z_step=self.s.z_step)
         if got is None:
             self.log.append('%6.1f s  boxes      not every part fits by its box (%.1f s)' % (self.elapsed, self.elapsed - t0))
             return
@@ -389,13 +387,17 @@ class Job:
             self.log.append('%6.1f s  boxes      failed: %s' % (self.elapsed, type(ex).__name__))
             if os.environ.get('PACK_DEBUG'):
                 raise
+        shown = None
+        if getattr(self, '_stacks', None) is not None:
+            shown = self.version
+            yield                   # (the box layout is shown at once: the stacks may take a while)
         try:
             self._try_stacks()
         except Exception as ex:     # (the search below doesn't depend on this)
             self.log.append('%6.1f s  stacks     failed: %s' % (self.elapsed, type(ex).__name__))
             if os.environ.get('PACK_DEBUG'):
                 raise
-        if getattr(self, '_stacks', None) is not None:
+        if getattr(self, '_stacks', None) is not None and self.version != shown:
             yield                   # (a layout to show; otherwise the first step places a part)
         for _ in work:
             yield
@@ -513,6 +515,19 @@ class Job:
             self._face_cache[key] = f if len(f) else None
         return self._face_cache[key]
 
+    def _faces_at(self, i, A):
+        """Large flat faces of part i posed by A (any turn of it): those of its first
+        orientation turned, as _faces does, rather than another pass over every triangle."""
+        from . import quality
+        A = np.asarray(A, float)
+        R = A @ np.linalg.inv(np.asarray(self.g.orients(i)[0], float))
+        if np.abs(R @ R.T - np.eye(3)).max() < 1e-9:
+            f0 = self._faces(i, 0)
+            return None if f0 is None else quality.turned(f0, R)
+        m = self.parts[i].mesh
+        f = quality.flat_faces(m.verts, m.tris, A)
+        return f if len(f) else None
+
     def flat_report(self, lay, pairs_out=None, who=None):
         """(facing pairs, facing area, wall faces, wall area) of lay.  With
         pairs_out (see quality.assess) and who, a list that gets the (part,
@@ -611,8 +626,21 @@ class Job:
                 a += quality.top_area(self._faces(i, r[0]))[1]
         return a
 
+    def _warm_faces(self):
+        """Every part's large flat faces in its first orientation, side by side in the threads
+        (a pass over all its triangles: most of a second per 2 M triangles; the other
+        orientations' faces are turned from these)."""
+        todo = [i for i in range(len(self.parts)) if (i, 0) not in self._face_cache]
+        pool = self.g._pool
+        if pool is None or len(todo) < 2:
+            return
+        for i in todo:
+            self.g.orients(i)                     # (filled here, not from the threads)
+        list(pool.map(lambda i: self._faces(i, 0), todo))
+
     def _any_faces(self):
         if self._has_faces is None:
+            self._warm_faces()
             self._has_faces = any(self._faces(i, 0) is not None for i in range(len(self.parts)))
         return self._has_faces
 
@@ -627,6 +655,8 @@ class Job:
         for i, part in enumerate(self.parts):
             if part.mode not in ('free', 'z') or i in self._too_large:
                 continue
+            if part.mode == 'z' and not z_turn_ok(45.0, self.s.z_step):
+                continue                                  # (#72: only turns the Turn Step allows)
             ks = sorted(range(len(self.g.orients(i))), key=lambda k: (self._z_extent(i, k), k))[:2]
             extra = list(self._extra.get(i, []))
             n0 = len(extra)
@@ -695,7 +725,7 @@ class Job:
                 continue
             ext = []
             for A in self.g.orients(i):
-                z = np.asarray(part.mesh.verts, float) @ np.asarray(A[2], float)
+                z = extreme_points(part.mesh) @ np.asarray(A[2], float)
                 ext.append(float(z.max() - z.min()))
             lb = max(lb, min(ext))
             vol += self.g._part_volume(i) * abs(np.linalg.det(self.g.orients(i)[0])) * part.quantity
@@ -918,7 +948,7 @@ class Job:
         for m in F.members:
             km = self._fam_k(F, m, k)
             p = self.g.pose(m, km)
-            W = np.asarray(self.parts[m].mesh.verts, float) @ np.asarray(p.A, float).T
+            W = extreme_points(self.parts[m].mesh) @ np.asarray(p.A, float).T
             anchor = (W.max(0) + W.min(0)) / 2
             items.append((p.grid, tuple(int(x) for x in -np.rint((anchor - p.grid.origin) / h))))
             ks.append(km)
@@ -1253,8 +1283,9 @@ class Job:
     TURN_STEP = 15.0
 
     def _turns(self, i, ranks):
-        """More orientations to probe near the best ones: the best one turned
-        about the vertical (15 degree steps between the mode's own), and in
+        """More orientations to probe near the best ones: in free mode the best
+        one turned about the vertical (15 degree steps; mode 'z' keeps to its
+        Turn Step, whose multiples it has already, #72), and in
         free mode the best of each of the three best shapes of footprint
         turned about its thinnest horizontal axis (a chip standing on edge,
         turned in its own plane, nests at some turns and not at others).
@@ -1271,14 +1302,14 @@ class Job:
                 seeds.append(k)
             if len(seeds) == 3:
                 break
-        V = np.asarray(part.mesh.verts, float)
+        V = extreme_points(part.mesh)
         angles = [a for j in range(1, int(90 // self.TURN_STEP) + 1) for a in (j * self.TURN_STEP, -j * self.TURN_STEP)]
         extra = list(self._extra.get(i, []))
         n0 = len(extra)
         A = np.asarray(self.g.orients(i)[order[0]], float)
         for a in angles:
-            if part.mode == 'z' and abs(a) % self.s.z_step < 1e-9:
-                continue                                  # (already in the mode's set)
+            if part.mode == 'z':
+                break           # (#72: the Turn Step's multiples are the mode's set already, and no others)
             extra.append(_axis_rot(2, a) @ A)
         if part.mode == 'free':
             for k in seeds:
@@ -1296,11 +1327,11 @@ class Job:
         return [k for k in new if self.g._may_fit(b, i, k) and self.g.pose(i, k).same_as is None]
 
     def _extents_class(self, i, k):
-        W = np.asarray(self.parts[i].mesh.verts, float) @ np.asarray(self.g.orients(i)[k], float).T
+        W = extreme_points(self.parts[i].mesh) @ np.asarray(self.g.orients(i)[k], float).T
         return tuple(np.round(W.max(0) - W.min(0), 1))
 
     def _z_extent(self, i, k):
-        z = np.asarray(self.parts[i].mesh.verts, float) @ np.asarray(self.g.orients(i)[k][2], float)
+        z = extreme_points(self.parts[i].mesh) @ np.asarray(self.g.orients(i)[k][2], float)
         return float(z.max() - z.min())
 
     def _fresh(self):
@@ -1586,7 +1617,7 @@ class Job:
                 yield from self._build(lay, self._order(), choice)
             if self._consider(lay, label, choice):
                 self.cur = lay
-        if self._first_allowed() and not self._time_up(self._reserve + self.first_seconds) \
+        if self._first_allowed() and not self._time_up(self._reserve + self.first_seconds * self._first_ratio) \
                 and not self._at_bound():
             # greedy with every orientation (the first layout had a few of each shape)
             lay = self._fresh()
@@ -1681,26 +1712,36 @@ class Job:
         self.cur = lay
 
     def _size(self, i):
-        V = np.asarray(self.parts[i].mesh.verts, float) @ np.asarray(self.parts[i].base, float).T
+        V = extreme_points(self.parts[i].mesh) @ np.asarray(self.parts[i].base, float).T
         return float(np.prod(V.max(0) - V.min(0)))
 
     FIRST_PER_SHAPE = 2
     FIRST_MANY = 20             # with this many different free parts, one per shape
 
     def _first_allowed(self):
-        """Orientations for the first layout: of a part that turns freely, two
-        of each shape of bounding box (tallest first), not all 24.  It comes
-        four times sooner for 150 chips, and is often better: copies that
-        all lie alike nest, a mix does not.  The job tries every orientation
-        later.  With many different parts it keeps one of each: the first
-        layout then comes about a third sooner, and a mix of one-offs
-        doesn't nest by lying alike anyway."""
+        """Orientations for the first layout, staged so that it comes soon (the owner's idea,
+        2026-12-03: unturned first, then about Z, then free): a part turned about Z goes in
+        as it is; a part that turns freely, of a few kinds, in its flattest orientation (copies
+        that all lie alike nest, a mix does not); of many different free parts, one
+        orientation per shape of bounding box (tallest first). The job tries every orientation
+        later (probes, best-of runs, "all turns")."""
         if getattr(self, '_first', None) is None:
             self._first = {}
             fam = self._in_family()
             free = [i for i, part in enumerate(self.parts)
                     if part.mode == 'free' and i not in self._too_large and i not in fam]
             keep = 1 if len(free) >= self.FIRST_MANY else self.FIRST_PER_SHAPE
+            if len(free) < self.FIRST_MANY and os.environ.get('BB_FIRST_TURNS') != '1':
+                # a few kinds of free parts: each in its flattest orientation first (the staged
+                # first layout below; huge-and-tiny 18.7 -> 5.7 s, mix-a 20.7 -> 5.5 s, bureau-day
+                # 67 -> 55 mm, same final layouts); many one-offs keep one per shape, which
+                # gives them a better first layout for about the same time
+                b = self.cur.bucket
+                for i in free:
+                    k = next((k for k in range(len(self.g.orients(i))) if self.g._may_fit(b, i, k)), None)
+                    if k is not None:
+                        self._first[i] = [k]
+                free = []
             for i in free:          # (a family's members go in on its lattices)
                 # The box class and height come from the vertices; only the
                 # orientations that could be picked are voxelized (to drop
@@ -1722,6 +1763,21 @@ class Job:
                 pick = [k for v in per.values() for k in v]
                 if len(pick) < len(ks):
                     self._first[i] = pick
+            # A part turned about Z goes in as it is first, unturned (the owner's staged idea,
+            # 2026-12-03: many builds fit without turning anything, and he wants to see that
+            # soon); its turns come in the runs after the first layout (all turns, probes).
+            # BB_FIRST_TURNS=1 gives the old first layout (docs/PACKER_HOW_IT_WORKS.md).
+            if os.environ.get('BB_FIRST_TURNS') != '1':
+                b = self.cur.bucket
+                for i, part in enumerate(self.parts):
+                    if part.mode != 'z' or i in self._too_large or i in fam or len(self.g.orients(i)) < 2:
+                        continue
+                    k = next((k for k in range(len(self.g.orients(i))) if self.g._may_fit(b, i, k)), None)
+                    if k is not None:
+                        self._first[i] = [k]
+            n_all = sum(len(self.g.orients(i)) for i in range(len(self.parts)))
+            n_first = sum(len(self._first.get(i, self.g.orients(i))) for i in range(len(self.parts)))
+            self._first_ratio = n_all / max(1, n_first)
         return self._first
 
     def _order(self, small=None):
@@ -1808,7 +1864,7 @@ class Job:
             # (the numbers of the best layout, not of whatever is in the bucket now)
             res.height = self._best_height()
             res.volume = sum(self._volume(q, r) for q, r in recs.items())
-            low = min([float(((np.asarray(self.parts[p.part].mesh.verts, float) @ p.matrix[:3, :3].T)[:, 2]
+            low = min([float(((extreme_points(self.parts[p.part].mesh) @ p.matrix[:3, :3].T)[:, 2]
                               + p.matrix[2, 3]).min()) - self.s.vlo[2] for p in res.placements] + [res.height])
             fill = res.height - max(0.0, low)
             res.density = res.volume / (b.area * fill) if fill > 0 else None
@@ -2067,7 +2123,7 @@ class Job:
             self.best[q] = (k, cell)
             self.final[q] = np.array(M)
         self.version += 1
-        top = max(self.final_height, max(float((np.asarray(self.parts[q[0]].mesh.verts, float) @ M[:3, :3].T)[:, 2].max()
+        top = max(self.final_height, max(float((extreme_points(self.parts[q[0]].mesh) @ M[:3, :3].T)[:, 2].max()
                                               + M[2, 3] - self.s.vlo[2]) for q, (_, _, M) in added.items()))
         self.final_height = top
         self.log.append('%6.1f s  refilled   %d of %d left-out parts went in after compacting'

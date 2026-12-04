@@ -130,6 +130,20 @@ def main():
         ok = v.ok
     check(ok, 'a mix of two kinds: every copy placed, referee clean')
 
+    # a part turned about Z (object rotation, not applied) with a Turn Step of 90 degrees:
+    # the box pass may only turn it by quarter turns (#72: it squared it to its box by any angle)
+    from pack.problem import rot_z, z_turn_of, z_turn_ok
+    plate = Mesh(*[np.asarray(x) for x in meshes.box((60.0, 30.0, 4.0))], 'plate')
+    if True:
+        for step in (90.0, 45.0):
+            parts = [Part('plate', plate, 6, 'z', base=rot_z(20.0))]
+            copies = [(0, c) for c in range(6)]
+            got = boxpack.pack(parts, copies, s.pack_lo, s.pack_hi, s.gap, 2.0, z_step=step)
+            angs = [z_turn_of(M[:3, :3], parts[0].base) for M in got['M'].values()] if got else []
+            check(got is not None and angs and all(a is not None and z_turn_ok(a, step) for a in angs),
+                  'Turn Step %g: the box pass turns only by its multiples (%s)'
+                  % (step, sorted({round(a, 1) for a in angs if a is not None})))
+
 
 main()
 print()

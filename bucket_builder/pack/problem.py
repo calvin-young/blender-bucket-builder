@@ -321,14 +321,66 @@ def free_frame(verts):
     return Q if box(Q) < FRAME_GAIN * box(P) else P
 
 
+HULL_FROM = 50_000          # vertices: a mesh this large has its extents measured on its convex hull's
+
+
+def extreme_points(mesh):
+    """The vertices that can be extreme along any direction: those of the convex hull for a mesh of
+    HULL_FROM vertices or more (the same points, so the same extents, from a few thousand rather
+    than millions: every orientation's size was a pass over all of them), else all of them."""
+    V = np.asarray(mesh.verts, float)
+    if len(V) < HULL_FROM:
+        return V
+    memo = getattr(mesh, '_bb_hull', None)
+    if memo is not None and memo[0] is mesh.verts:
+        return memo[1]
+    from . import minbox
+    try:
+        H = np.asarray(minbox.hull(V)[0], float)
+        if len(H) < 4:
+            H = V
+    except Exception:                                   # noqa: BLE001  (a degenerate mesh: no hull)
+        H = V
+    try:
+        mesh._bb_hull = (mesh.verts, H)
+    except AttributeError:
+        pass
+    return H
+
+
+def z_angles(z_step):
+    """The turns about Z, in degrees, that mode 'z' allows: multiples of the
+    Turn Step (rounded so that it divides 360)."""
+    n = max(1, int(round(360.0 / z_step)))
+    return [k * 360.0 / n for k in range(n)]
+
+
+def z_turn_ok(deg, z_step):
+    """Whether a turn of `deg` degrees about Z is one of z_angles(z_step)
+    (any turn when z_step is None)."""
+    if z_step is None:
+        return True
+    step = 360.0 / max(1, int(round(360.0 / z_step)))
+    r = float(deg) % step
+    return min(r, step - r) < 1e-6
+
+
+def z_turn_of(A, base):
+    """The angle in degrees by which A is base turned about Z, or None if A
+    is not base turned about Z alone."""
+    G = np.asarray(A, float) @ np.linalg.inv(np.asarray(base, float)[:3, :3])
+    if not np.allclose(G[2], [0.0, 0.0, 1.0], atol=1e-6) or not np.allclose(G[:, 2], [0.0, 0.0, 1.0], atol=1e-6):
+        return None
+    return float(np.degrees(np.arctan2(G[1, 0], G[0, 0])))
+
+
 def orientations(part, z_step=30.0):
     """The linear parts to try for a part, as 3 x 3 arrays."""
     base = np.asarray(part.base, float)
     if part.mode == 'fixed':
         return [base]
     if part.mode == 'z':
-        n = max(1, int(round(360.0 / z_step)))
-        return [rot_z(k * 360.0 / n) @ base for k in range(n)]
+        return [rot_z(a) @ base for a in z_angles(z_step)]
     if part.mode == 'free':
         V = np.asarray(part.mesh.verts, float) @ base.T
         P = free_frame(V)
@@ -337,8 +389,18 @@ def orientations(part, z_step=30.0):
         # same way everywhere: lowest first, then by extent and center, then
         # by the posed vertices themselves
         V0 = np.asarray(part.mesh.verts, float)
+        big = len(V0) > 200_000
+        if big:
+            H, m0 = extreme_points(part.mesh), V0.mean(0)
 
         def key(A):
+            if big:
+                # (a large mesh: extents from its hull, the center from the mean; no pass over
+                # every vertex per orientation)
+                WH = H @ A.T
+                lo, hi = WH.min(0), WH.max(0)
+                cen = m0 @ A.T - lo
+                return tuple(np.round(np.concatenate([(hi - lo)[::-1], cen[::-1]]), 6))
             W = V0 @ A.T
             lo, hi = W.min(0), W.max(0)
             cen = W.mean(0) - lo

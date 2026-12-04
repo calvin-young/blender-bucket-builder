@@ -715,6 +715,14 @@ template is a real Decal Press decal whose text is `888888` (+ prefix). Drawn wi
 0.9.0 from a profile of its own; not yet tried in a window, with undo, or through 3MF export. Drawing is
 about 40 ms per copy (200 copies: 8 s to attach). Screenshots: `docs/images/labels/` (location-and-rotation-labels.png: Both, synthetic).
 
+**2026-12-04 (packer speed, unreleased on main).** Dense meshes: `problem.extreme_points` (hull
+vertices for extents, from 50 k vertices), `metrics.mesh_stats` memo on the mesh, `quality.flat_faces`
+with one int64 key, `Job._warm_faces` / `_faces_at`, `stack.build` maps once per (mesh, turn) in
+threads; staged first layout in `Job._first_allowed` (`BB_FIRST_TURNS=1` for the old one); Turn Step
+(#72, `problem.z_turn_ok`). `docs/PACKER_HOW_IT_WORKS.md` has the numbers; `tools/bench_dense_pack.py`.
+Found on main and not fixed: `test_pack_greedy` fails one check ("8 placed, referee clean"), and
+bench_suite's bureau-day / workshop report referee VIOLATIONS on main (bureau-day clean after this change).
+
 **Next (2026-11-11, the owner's notes):** issues #28 - #40: overlay
 drawing order, inside-out and non-manifold checks, hidden parts by
 default, fully-outside parts quiet until export, Jiggle feedback, one

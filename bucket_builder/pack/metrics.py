@@ -67,6 +67,19 @@ def mesh_stats(mesh, workers=None):
     every defect (a mesh that is open in two places that cancel); `topology`
     does."""
     v, t = mesh.verts, mesh.tris
+    memo = getattr(mesh, '_bb_stats', None)
+    if memo is not None and memo[0] is v and memo[1] is t:
+        return memo[2]                  # (the packer asks per part, per copy and per stage: a pass over
+                                        # every triangle each time, seconds for a dense build)
+    out = _mesh_stats(v, t, workers)
+    try:
+        mesh._bb_stats = (v, t, out)
+    except AttributeError:
+        pass
+    return out
+
+
+def _mesh_stats(v, t, workers):
     if t.shape[0] == 0:
         return 0.0, 0.0
     c = v[np.unique(t[:min(t.shape[0], 4096)].ravel())].mean(axis=0, dtype=np.float64)

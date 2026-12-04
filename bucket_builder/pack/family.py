@@ -15,7 +15,7 @@ them in any of its places.
 
 import numpy as np
 
-from .problem import cube_group, principal_frame
+from .problem import cube_group, extreme_points, principal_frame
 
 MIN_OVERLAP = 0.55          # intersection over union of the coarse pictures, at the best turn
 MAX_RATIO = 1.5             # largest / smallest extent along each principal axis, and volume
@@ -93,7 +93,7 @@ def find(parts, volumes, eligible):
     info = {}
     for i in cand:
         C = _canonical(parts[i])
-        W = np.asarray(parts[i].mesh.verts, float) @ C.T
+        W = extreme_points(parts[i].mesh) @ C.T
         info[i] = (C, W.max(0) - W.min(0))
     group = cube_group()
     fams = []
@@ -140,7 +140,7 @@ def join_rest(F, parts, rest, volumes, min_overlap=0.3):
     group = cube_group()
     refs = F.members[:NEAREST]
     C0 = {j: _canonical(parts[j]) for j in refs}
-    h = max(float((lambda W: (W.max(0) - W.min(0)).max())(np.asarray(parts[j].mesh.verts, float) @ C0[j].T)) for j in refs) / CELLS
+    h = max(float((lambda W: (W.max(0) - W.min(0)).max())(extreme_points(parts[j].mesh) @ C0[j].T)) for j in refs) / CELLS
     pics = {j: _picture(parts[j], C0[j], h) for j in refs}
     out = {}
     for i in rest:

@@ -3,6 +3,25 @@
 Versions are tagged `vX.Y.Z` on GitHub, each with a pre-release and its zip. Notes on versions
 before 1.6.4 are in `AGENTS.md` ("Working notes: state") and the GitHub releases.
 
+## Unreleased
+
+* **Dense builds pack much sooner.** 20 parts of 2 M triangles each (40 M in all): first layout 256 s
+  -> 5 s, whole run 327 s -> 17 s with a 30 s limit, same layout. The print-quality face check, the
+  nesting-stack check and each orientation's size no longer go over every triangle or vertex again and
+  again (sizes come from the convex hull, faces are found once per part and turned, stack maps are made
+  once per mesh and turn, in threads). The box layout is shown before the stacks are tried.
+* **Pack starts without a long freeze**: Blender reads the meshes the way the build check does
+  (40 M triangles: 8.3 s -> 0.5 s on Blender's main thread, identical data).
+* **The first layout is staged** (the owner's idea): parts that turn about Z go in unturned first,
+  free parts of a few kinds in their flattest orientation; the turns come in the later runs. First
+  layouts of the synthetic mixes 3 - 4 times sooner, same final heights. `BB_FIRST_TURNS=1` restores
+  the old first layout.
+* **Turn Step respected** (#72): with rotation about Z, every turn is now a multiple of the Turn Step,
+  from the part as it sits (object rotation counts; nothing needs to be applied). The box pass, its
+  rows, the turned probes, the 45 degree wall turns and the stacks used other angles.
+* `docs/PACKER_HOW_IT_WORKS.md`: the order of the packer's stages, what is voxelized when, and where
+  the triangle count costs time. `tools/bench_dense_pack.py` measures dense builds.
+
 ## 1.9.0 (2026-12-04)
 
 * **Labels that follow the part** (#70, #71; panel Labels in the Bucket Packer tab): place a label once on

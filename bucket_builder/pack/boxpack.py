@@ -20,16 +20,20 @@ import math
 import numpy as np
 
 from . import minbox, sections, stop
+from .problem import z_turn_of, z_turn_ok
 
 _EPS = 1e-6
 
 
-def _perms(mode, flips=False):
+def _perms(mode, flips=False, z_step=None):
     """The axis permutations a part may take, as 3 x 3 rotations (det +1); with `flips` all 24
-    quarter turns (the same boxes, but which way a face points matters for print quality)."""
+    quarter turns (the same boxes, but which way a face points matters for print quality).  In
+    mode 'z' the quarter turn only when the Turn Step allows it."""
     if mode == 'fixed':
         return [np.eye(3)]
     if mode == 'z':
+        if not z_turn_ok(90.0, z_step):
+            return [np.eye(3)]
         return [np.eye(3), np.array([[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]])]
     out = []
     for p in itertools.permutations(range(3)):
@@ -45,45 +49,58 @@ def _perms(mode, flips=False):
     return out
 
 
-def _frame(part):
+def _frame(part, z_step=None):
     """(R, posed vertices): the turn into the part's smallest box for its mode."""
     base = np.asarray(part.base, float)[:3, :3]
     V = np.asarray(part.mesh.verts, float) @ base.T
     if part.mode == 'free':
         R = minbox.rotation_min_volume(V)
     elif part.mode == 'z':
-        R = _min_rect_z(V)
+        R = _min_rect_z(V, z_step)
     else:
         R = np.eye(3)
     return R, V
 
 
-def _min_rect_z(V):
-    """A turn about z giving the smallest footprint rectangle."""
+def _lohi(W):
+    """Per-column minimum and maximum of an (n, k) array: the same numbers as W.min(0), W.max(0),
+    several times faster on the millions of rows of a dense mesh."""
+    return (np.array([W[:, j].min() for j in range(W.shape[1])]),
+            np.array([W[:, j].max() for j in range(W.shape[1])]))
+
+
+def _min_rect_z(V, z_step=None):
+    """A turn about z giving the smallest footprint rectangle: in whole degrees, or with a Turn
+    Step only its multiples (#72: a step of 90 turned parts by any angle)."""
     best, bestR = None, np.eye(3)
-    for deg in np.arange(0.0, 90.0, 1.0):
+    if z_step is None:
+        degs = np.arange(0.0, 90.0, 1.0)
+    else:
+        n = max(1, int(round(360.0 / z_step)))
+        degs = [k * 360.0 / n for k in range(n) if k * 360.0 / n < (90.0 if z_turn_ok(90.0, z_step) else 180.0) - 1e-9]
+    for deg in degs:
         a = np.radians(deg)
         c, s = np.cos(a), np.sin(a)
         R = np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]])
-        P = V[:, :2] @ R[:2, :2].T
-        area = float(np.prod(P.max(0) - P.min(0)))
+        lo, hi = _lohi(V[:, :2] @ R[:2, :2].T)
+        area = float(np.prod(hi - lo))
         if best is None or area < best - 1e-9:
             best, bestR = area, R
     return bestR
 
 
 class _Kind:
-    def __init__(self, i, part, face_cost=None):
-        R, V = _frame(part)
+    def __init__(self, i, part, face_cost=None, z_step=None):
+        R, V = _frame(part, z_step)
         self.R, self.V, self.part = R, V, part
         self.i = i
         self.turns = []                      # (rotation applied after base, box size, box min corner)
         base = np.asarray(part.base, float)[:3, :3]
         cost = []
-        for P in _perms(part.mode, flips=face_cost is not None):
+        for P in _perms(part.mode, flips=face_cost is not None, z_step=z_step):
             Q = P @ R
             W = V @ Q.T
-            lo, hi = W.min(axis=0), W.max(axis=0)
+            lo, hi = _lohi(W)
             self.turns.append((Q @ base, hi - lo, lo))
             if face_cost is not None:
                 cost.append(face_cost(i, Q @ base))
@@ -93,17 +110,17 @@ class _Kind:
             self.turns = [t for t, c in zip(self.turns, cost) if c <= least + 1e-6]
 
 
-def _rows(kind, n, lo, hi, gap, restricted):
+def _rows(kind, n, lo, hi, gap, restricted, z_step=None):
     """Copies of one part lying side by side, by their sections (pack/sections.py), when they do
     not fit as boxes on a grid; None if not every copy fits."""
     part = kind.part
     if part.mode not in ('free', 'z'):
         return None
     base = np.asarray(part.base, float)[:3, :3]
-    L0 = kind.R @ base
     if part.mode == 'z':
-        def allowed(L):                      # a turn about z only
-            return np.allclose((L @ np.linalg.inv(L0))[2], [0.0, 0.0, 1.0], atol=1e-6)
+        def allowed(L):                      # a turn about z only, by a multiple of the Turn Step
+            a = z_turn_of(L, base)
+            return a is not None and z_turn_ok(a, z_step)
     elif restricted:
         ok = [t[0] for t in kind.turns]
 
@@ -189,7 +206,8 @@ def _extreme_points(items, lo, hi, gap, prefer):
     return out, top, boxes
 
 
-def pack(parts, copies, pack_lo, pack_hi, gap, wall_gap=0.0, face_cost=None, on_step=None, allow_partial=False):
+def pack(parts, copies, pack_lo, pack_hi, gap, wall_gap=0.0, face_cost=None, on_step=None, allow_partial=False,
+         z_step=None):
     """Every copy placed by its box, or None. Returns {'M': {(part, copy): 4 x 4 mm}, 'height': mm,
     'what': text}; with `allow_partial`, the most copies rows of sections could take ('partial': True)
     when not all fit. face_cost(part, 3 x 3) -> a cost of a turn (flat area facing up), if it counts."""
@@ -203,7 +221,7 @@ def pack(parts, copies, pack_lo, pack_hi, gap, wall_gap=0.0, face_cost=None, on_
     for k, i in enumerate(ids):                # (the smallest box of each kind: the slow part)
         stop.check()
         step(k, len(ids) + 1)
-        kinds[i] = _Kind(i, parts[i], face_cost)
+        kinds[i] = _Kind(i, parts[i], face_cost, z_step)
     step(len(ids), len(ids) + 1)
     partial = None
     if len(kinds) == 1:
@@ -214,7 +232,7 @@ def pack(parts, copies, pack_lo, pack_hi, gap, wall_gap=0.0, face_cost=None, on_
             M, top, B = got
             return {'M': {q: M[n] for n, q in enumerate(qs)}, 'height': top, 'what': 'boxes on a grid',
                     'boxes': {q: B[n] for n, q in enumerate(qs)}, 'limit': float(hi[2])}
-        rows = _rows(kind, len(qs), lo, hi, gap, face_cost is not None)
+        rows = _rows(kind, len(qs), lo, hi, gap, face_cost is not None, z_step)
         if rows is not None:
             qs = qs[:len(rows['M'])]
             got = {'M': {q: rows['M'][n] for n, q in enumerate(qs)}, 'height': rows['height'],

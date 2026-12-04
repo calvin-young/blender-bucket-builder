@@ -22,6 +22,8 @@ maps, with a small margin, so step 5 starts from a valid layout.
 """
 
 import math
+import os
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
@@ -44,7 +46,8 @@ class Pose:
         self.mesh = mesh
         self.R = np.asarray(R, float)
         V = np.asarray(mesh.verts, float) @ self.R.T
-        lo, hi = V.min(0), V.max(0)
+        lo = np.array([V[:, j].min() for j in range(3)])     # (per column: several times faster than V.min(0))
+        hi = np.array([V[:, j].max() for j in range(3)])
         self.center = np.array([(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, 0.0])
         self.lo, self.hi = lo - self.center, hi - self.center
 
@@ -52,10 +55,13 @@ class Pose:
 def _surface_points(V, T, h):
     """Points on the triangles, no more than about h apart."""
     A, B, C = V[T[:, 0]], V[T[:, 1]], V[T[:, 2]]
-    e = np.maximum(np.maximum(np.linalg.norm(B - A, axis=1), np.linalg.norm(C - B, axis=1)), np.linalg.norm(A - C, axis=1))
+    sq = lambda D: np.einsum('ij,ij->i', D, D)                  # noqa: E731
+    e = np.sqrt(np.maximum(np.maximum(sq(B - A), sq(C - B)), sq(A - C)))   # (one root, not three)
     n = np.clip(np.ceil(e / h).astype(int), 1, 64)
     out = [V]
     for k in np.unique(n):
+        if k == 1:
+            continue        # (its points are the triangle's corners, already in V: a dense mesh is all k = 1)
         s = n == k
         i, j = np.meshgrid(np.arange(k + 1), np.arange(k + 1), indexing='ij')
         keep = i + j <= k
@@ -404,13 +410,34 @@ def build(meshes, rotations, vlo, vhi, gap, wall, tighten_s=None, log=None, turn
     # frame by 180 degrees keeps a principal frame)
     ref_top, _ = height_maps(poses0[0], n)
     ref = grown(ref_top, gap)
+    flips = FLIPS if turns == 'free' else FLIPS[:2] if turns == 'z' else FLIPS[:1]
+    # each different (mesh, turn) once, side by side in threads: copies share their maps, and a
+    # dense mesh takes most of a second per map
+    jobs = {}
+    for m, R in zip(meshes, rotations):
+        for F in flips:
+            FR = F @ np.asarray(R, float)
+            jobs.setdefault((id(m), FR.tobytes()), (m, FR))
+
+    flag = getattr(stop._local, 'flag', None)      # (the job's stop, seen from the threads too)
+
+    def one(item):
+        if flag is not None and flag():
+            raise stop.Stopped
+        p = Pose(*item)
+        return (p,) + height_maps(p, n)
+    keys = list(jobs)
+    if len(keys) > 1:
+        with ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 1, len(keys))) as ex:
+            maps = dict(zip(keys, ex.map(one, [jobs[k] for k in keys])))
+    else:
+        maps = {k: one(jobs[k]) for k in keys}
     posed = []
     for i, (m, R) in enumerate(zip(meshes, rotations)):
         stop.check()
         best = None
-        for F in (FLIPS if turns == 'free' else FLIPS[:2] if turns == 'z' else FLIPS[:1]):
-            p = Pose(m, F @ np.asarray(R, float))
-            t, b = height_maps(p, n)
+        for F in flips:
+            p, t, b = maps[(id(m), (F @ np.asarray(R, float)).tobytes())]
             with np.errstate(invalid='ignore'):
                 D = ref - b
             D[~np.isfinite(D)] = -np.inf
