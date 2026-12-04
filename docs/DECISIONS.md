@@ -674,7 +674,11 @@ Report row; not in the Problems list, and the packer doesn't stagger tops yet (t
 Labels are a Bucket Builder feature on top of Decal Press (owner, 2026-12-03). Placed once with Decal
 Press; linked copies keep one mesh and get per-copy pixels through object-linked material slots; codes
 are pure functions in `labelcode.py`. Location = center of the part's own box in its bucket's full
-volume, floor per axis. The add-on's only network code is `fetch.py` (Install Decal Press). Details,
+volume, floor per axis. Rotation: XYZ Euler of the object's rotation (scale out), X under 180°, an
+asterisk after a letter more than 0.1° off its 15° step; location and rotation together are one label on
+two lines (owner, 2026-12-04). No network code (owner, 2026-12-04): Get Decal Press opens its releases
+page in the browser; once the add-ons are on the Blender extensions platform, dependencies can be
+handled there. Details,
 measurements and open questions: [proposals/dynamic-labels.md](proposals/dynamic-labels.md).
 
 ## Tried and abandoned

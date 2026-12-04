@@ -89,7 +89,7 @@ cannot be downloaded.
       swap.py                Replace Part: every copy of a part gets another mesh (matching in pack/match.py)
       report.py              Build Report
       buckets.py             several buckets in one file (collections side by side)
-      labels.py, labelcode.py   dynamic labels (on Decal Press) and their codes; fetch.py: the only network code
+      labels.py, labelcode.py   dynamic labels (on Decal Press) and their codes
       compare.py             Compare Layouts: alternatives packed side by side, Keep This Layout
     tests/                   engine tests, Blender tests, window tests, benchmarks
     benchmarks/private/      local-only; never committed (guarded by a test)
@@ -705,8 +705,10 @@ Union Shells repair). Packed builds are centered in X and Y (#60: `pack/center.p
 (`pack/stop.py`: `watching` / `check` / `Stopped`, a BaseException; `Job.step` catches it, the worker
 polls the stop file 20 times a second, a cancelled job terminates its pool's processes in `close`).
 
-**2026-12-03 (unreleased on main).** Location labels, first slice (#70; design
-`docs/proposals/dynamic-labels.md`, use cases 1 #39 and 3 #71 still to build). Per-copy images are plain
+**2026-12-03/04 (unreleased on main).** Location and rotation labels (#70, #71; design
+`docs/proposals/dynamic-labels.md`; serials #39 still to build). `Mesh.bucket_builder_label`: `on`, `shows`
+(LOCATION / ROTATION / BOTH), `template`, `line_mm`, `prefix`; Both = two lines drawn in halves of a
+template box twice as high (`labels.label_pixels`). Per-copy images are plain
 images tagged `bb_label_copy`, on per-copy materials tagged `bb_label_owner` / `bb_label_image`; the
 template is a real Decal Press decal whose text is `888888` (+ prefix). Drawn with Decal Press's
 `decal_pixels` on its settings with the text swapped (`labels._Text`). Tested headless with Decal Press

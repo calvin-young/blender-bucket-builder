@@ -8,7 +8,10 @@ Plain Python and NumPy, no Blender, so the math is tested without it
   99 at its high one; 505050 is the middle.
 * Rotation: three letters, A = 0 deg, B = 15 deg ... X = 345 deg, about X, Y
   and Z in Blender's default XYZ Euler order (rotate about X, then Y, then Z,
-  all about the world's axes). Planned; not shown in the add-on yet.
+  all about the world's axes). A letter whose angle is more than 0.1 deg off
+  its 15 deg step gets an asterisk after it (owner, 2026-12-04). Of the two
+  Euler triples that name one rotation, the one with X under 180 deg is used
+  (checked against the owner's coded example plates).
 """
 
 import math
@@ -18,7 +21,7 @@ import numpy as np
 STEPS = 100                     # per axis: two digits
 LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWX"   # 24 steps of 15 degrees
 STEP_DEG = 15.0
-ON_GRID_DEG = 1.0               # within this of a 15 degree step counts as on it
+ON_GRID_DEG = 0.1               # further than this from a 15 degree step: an asterisk (owner)
 
 
 def location_cells(center, lo, hi, steps=STEPS):
@@ -79,21 +82,42 @@ def matrix_xyz(x_deg, y_deg, z_deg):
     return rz @ ry @ rx
 
 
+def rotation_angles_of(rot):
+    """The XYZ Euler angles (degrees) the code uses for a rotation: X in [0, 180) after rounding
+    to its step, Y and Z as they come out. (x, y, z) and (x + 180, 180 - y, z + 180) are the same
+    rotation; the owner's plates (2026-12-04) name e.g. 90 / 180 / 0 'GMA', not 270 / 0 / 180."""
+    x, y, z = euler_xyz(rot)
+    if round(x / STEP_DEG) * STEP_DEG % 360.0 >= 180.0:
+        x, y, z = x - 180.0, 180.0 - y, z + 180.0
+    return x, y, z
+
+
 def rotation_code(rot):
     """(code, on_grid) for a rotation relative to the part's reference orientation.
 
-    Each Euler angle is snapped to the nearest 15 degrees; on_grid is False
-    when any angle is more than ON_GRID_DEG off its step (the code then names
-    the nearest step)."""
+    Each Euler angle is rounded to the nearest 15 degrees; a letter more than ON_GRID_DEG off its
+    step is followed by '*' ('GA*S'), and on_grid is then False."""
     out, on_grid = [], True
-    for a in euler_xyz(rot):
+    for a in rotation_angles_of(rot):
         k = round(a / STEP_DEG)
-        if abs(a - k * STEP_DEG) > ON_GRID_DEG:
-            on_grid = False
         out.append(LETTERS[k % len(LETTERS)])
+        if abs(a - k * STEP_DEG) > ON_GRID_DEG - 1e-6:
+            out.append("*")
+            on_grid = False
     return "".join(out), on_grid
 
 
+def rotation_part(m4):
+    """The rotation of a 4 x 4 (or 3 x 3) object matrix with its scale taken out."""
+    r = np.asarray(m4, dtype=float)[:3, :3]
+    u, _s, vt = np.linalg.svd(r)
+    q = u @ vt
+    if np.linalg.det(q) < 0:          # mirrored: keep the rotation of the mirror image
+        u[:, -1] *= -1
+        q = u @ vt
+    return q
+
+
 def rotation_angles(code):
-    """The XYZ Euler angles (degrees) a rotation code names."""
-    return tuple(LETTERS.index(ch) * STEP_DEG for ch in code.upper())
+    """The XYZ Euler angles (degrees) a rotation code names (asterisks ignored)."""
+    return tuple(LETTERS.index(ch) * STEP_DEG for ch in code.upper() if ch != "*")

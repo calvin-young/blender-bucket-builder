@@ -145,11 +145,19 @@ def placement_for(part, repl, mode='AUTO'):
     return fitted, 'FIT', s_fit
 
 
-def replace(scene, part, repl, placement='AUTO', by_shape=True, only=None):
+def _natural(name):
+    """Sort key: part-2 before part-10."""
+    import re
+    return [int(t) if t.isdigit() else t.lower() for t in re.split(r'(\d+)', name)]
+
+
+def replace(scene, part, repl, placement='AUTO', by_shape=True, only=None, rename=False):
     """Give every copy of ``part`` the mesh of ``repl``, in the same place.  Returns a dict: copies
     (the objects changed), mode (the placement used), gap (how far the replacement's surface is
     from the part's, scene units), freed (old meshes no object uses any more), size_ratio
-    (replacement volume / part volume)."""
+    (replacement volume / part volume). With ``rename``, the copies take the replacement's name,
+    numbered by Blender in the order of their old names (part-A.001, part-A.002, ...; the
+    replacement object keeps part-A)."""
     copies = find_copies(scene, part, by_shape=by_shape, only=only, exclude={repl})
     base, mode, gap = placement_for(part, repl, placement)
     pco, ptri = mesh_arrays(part.data)
@@ -163,6 +171,9 @@ def replace(scene, part, repl, placement='AUTO', by_shape=True, only=None):
         o.matrix_world = Matrix((M @ base).tolist())
         for c, mw in kids:                       # children stay where they are
             c.matrix_world = mw
+    if rename:
+        for o in sorted((o for o, _ in copies), key=lambda o: _natural(o.name)):
+            o.name = repl.name
     freed = [me.name for me in old if me.users == 0]
     return {'copies': [o for o, _ in copies], 'mode': mode, 'gap': gap, 'freed': freed,
             'size_ratio': vr / vp if vp > 0 else 0.0}
@@ -189,6 +200,9 @@ class BUCKETBUILDER_OT_replace_part(Operator):
     placement: EnumProperty(name="Placement", items=PLACEMENTS, default='AUTO')
     selected_only: BoolProperty(name="Selected Only", default=False,
                                 description="Replace only the copies that are selected")
+    rename: BoolProperty(name="Rename Copies", default=False,
+                         description="Name the replaced copies after the replacement (part-A.001, "
+                                     "part-A.002, ...) instead of keeping their names")
 
     @classmethod
     def poll(cls, context):
@@ -219,6 +233,7 @@ class BUCKETBUILDER_OT_replace_part(Operator):
         layout.prop(self, "match_by")
         layout.prop(self, "placement")
         layout.prop(self, "selected_only")
+        layout.prop(self, "rename")
 
     def execute(self, context):
         scene = context.scene
@@ -238,7 +253,8 @@ class BUCKETBUILDER_OT_replace_part(Operator):
             return {'CANCELLED'}
         only = set(context.selected_objects) | {part} if self.selected_only else None
         try:
-            r = replace(scene, part, repl, self.placement, by_shape=self.match_by == 'SHAPE', only=only)
+            r = replace(scene, part, repl, self.placement, by_shape=self.match_by == 'SHAPE', only=only,
+                        rename=self.rename)
         except Exception as ex:                                # noqa: BLE001
             self.report({'ERROR'}, f"Could not replace the part: {ex}")
             return {'CANCELLED'}

@@ -1,6 +1,7 @@
 # Proposal: dynamic labels (serial, location, rotation)
 
-Status: **proposal, with a first slice of use case 2 built** (2026-12-03, unreleased on main).
+Status: **use cases 2 and 3 built** (location 2026-12-03, rotation and both 2026-12-04, unreleased on
+main); use case 1 (serials) is a proposal.
 Issues: use case 1 [#39](https://github.com/calvin-young/blender-bucket-builder/issues/39) (with
 [#54](https://github.com/calvin-young/blender-bucket-builder/issues/54) Make Copies), use case 2
 [#70](https://github.com/calvin-young/blender-bucket-builder/issues/70), use case 3
@@ -65,7 +66,8 @@ inverses for reading a part back.
 |---|---|---|
 | 1 Serial | `prefix + n` with a format (`SN-{n:04}`); `n` stored on the object (`bb:n`), set by Make Copies / Number Copies (order: by name, by position, or packing order: owner's pick) | never by itself; renumbering is an action |
 | 2 Location | `prefix + XXYYZZ` | the part moves (debounced) |
-| 3 Rotation | `XYZ` letters, optionally with the location: `505050 GAS` (two lines, or one label each) | the part turns (debounced) |
+| 3 Rotation | `XYZ` letters, e.g. `GAS`, `C*AA` | the part turns (debounced) |
+| 2 + 3 Both | location above rotation, two lines: `505050` / `GAS` (**decided**, owner 2026-12-04: one label, two lines) | either |
 
 Use case 1 is the same machinery with a static text; it pairs with #54's Make Copies dialog
 ("How many in all: 50 / as many as fit", "Label: SN-{n:04}"), then packs.
@@ -77,8 +79,7 @@ Use case 1 is the same machinery with a static text; it pairs with #54's Make Co
   center would wander as the part turns. (Assumed; the alternative is the mesh's centroid,
   slower and no more useful.)
 * **The volume:** the bucket the part belongs to (several buckets: each its own), the full build
-  volume, not shrunk by the wall clearance. (Question: should 00 and 99 be the usable volume
-  inside the clearance instead? Then 00 is "touching the clearance".)
+  volume, not shrunk by the wall clearance (**decided**, owner 2026-12-04).
 * **Per axis:** `floor(100 · (c − lo) / (hi − lo))`, clamped to 0 - 99. The middle lands on 50,
   the far wall on 99; a part outside the volume shows 00 or 99 on that axis and the panel says
   "outside the volume".
@@ -87,7 +88,7 @@ Use case 1 is the same machinery with a static text; it pairs with #54's Make Co
   (`location_center`) is within half a step (1.9 / 1.42 / 1.9 mm) of the part's center. Three
   digits per axis would be 0.4 mm, finer than anyone reads off a part; two is right.
 
-### Rotation: how it is measured (use case 3, math built, not wired)
+### Rotation: how it is measured (use case 3, built)
 
 * **Relative to the part's reference orientation:** the orientation the label was placed in, or
   the mesh's own axes (object rotation with the scale removed). Proposed: the mesh's own axes
@@ -97,15 +98,16 @@ Use case 1 is the same machinery with a static text; it pairs with #54's Make Co
 * **Euler order:** Blender's default **XYZ** (rotate about world X, then Y, then Z; R = Rz·Ry·Rx),
   which is what Blender's N panel shows for a part with no other mode. The owner's GAS example
   reads correctly in it.
-* **Snapping:** each angle to the nearest 15°; within 1° counts as on the grid. Off the grid (a
-  part tilted 7°), the code names the nearest step and is flagged; proposed display: the code with
-  a trailing `~` (`GAS~`), or lower-case letters on the off-grid axis. **Question for the owner.**
-* **Ambiguity, flagged:** Euler angles are not unique. (x, y, z) and (x + 180, 180 − y, z + 180)
-  are the same rotation, so we always pick Y in −90..90 (Y letters A-G or S-X, never H-R): one
-  code per rotation, but GMA and "180 about X, 90 about Y" may be written differently than the
-  engineer expects. At Y = ±90 (gimbal lock) X and Z mix; we put it all in Z (X = A). **Question:**
-  what does the engineer's current system do here? If his codes come from a fixture or a table,
-  we should match it, not Blender.
+* **Rounding (decided, owner 2026-12-04):** each angle to the nearest 15°; a letter whose angle is
+  more than **0.1°** off its step gets an asterisk right after it: 30.09° is `C`, 30.1° is `C*`
+  (`C*AA`). Scale is taken out first (a scaled part keeps its code); a mirrored part shows the
+  rotation of its mirror image.
+* **One code per rotation:** Euler angles are not unique, (x, y, z) and (x + 180, 180 − y, z + 180)
+  are the same rotation. We use the one with **X under 180°** (X letters A-L), Y and Z as they
+  come; at Y = ±90° (gimbal lock) X and Z mix and it all goes in Z (X = A). This rule reproduces
+  the codes of the owner's coded example plates (eight files, two plates, codes with Y at 0°, 180°
+  and 270°, checked from their geometry: the rotation is baked into the vertices), where "Y in
+  −90..90" did not (90/180/0 is written `GMA`, not `SAM`).
 
 ### When labels update
 
@@ -153,27 +155,30 @@ the labels come back as plain textures, not live labels (follow-up).
 
 ### Common controls in Bucket Builder
 
-The Labels panel (Bucket Packer tab) installs Decal Press, starts its Place Decal, and runs the
+The Labels panel (Bucket Packer tab) points to Decal Press when it is missing, starts its Place Decal, and runs the
 labels. Export Print File already calls the 3MF add-on, and mesh warnings already have Repair.
 Proposed next: a decal/label line in the export warnings (Decal Press's `decals_on`: letters
 under 2 mm), and Make Copies (#54) with a Label field.
 
 ## The first slice (built, unreleased)
 
-* `bucket_builder/labels.py`: Labels panel (Bucket Packer tab, closed by default): *Install Decal
-  Press* (when missing), *Place Label* (Decal Press's Place Decal with `888888` at 3 mm), *Make
-  Location Label* (the active part's last text decal becomes the template), *Prefix*, *Update
-  Labels*, *Remove Label*, and "This one: 505050" for the active part.
-* `bucket_builder/fetch.py`: the add-on's only network code (GitHub only, only on that button,
-  only with Blender's online access on); the manifest now asks for the network permission, and
-  `tests/test_privacy.py` allows it in that file alone. **Question:** this ends "no network
-  code" in the privacy section; the alternative is a button that opens the releases page.
+* `bucket_builder/labels.py`: Labels panel (Bucket Packer tab, closed by default): *Get Decal
+  Press* (when missing: opens its releases page in the browser; drag the zip into Blender), *Place
+  Label* (Decal Press's Place Decal with `888888` at 3 mm), *Shows* Location / Rotation / Both,
+  *Make Label* (the active part's last text decal becomes the template), *Prefix*, *Update
+  Labels*, *Remove Label*, and "This one: 505050 / GAS" for the active part.
+* **No network code** (decided, owner 2026-12-04): the add-on downloads nothing; the one web page
+  it opens is Decal Press's releases page, in the browser, on that button (`tests/test_privacy.py`).
+  Once the add-ons are on the Blender extensions platform, the dependency can be handled there.
+* **Both, drawn:** the template's box is two lines high (letter height doubled, about half the
+  characters), and each line is drawn by Decal Press in half of it, so both lines keep the placed
+  letter height and the image keeps the template's size.
 * Tests: `tests/test_labelcode.py` (codes, no Blender), `tests/blender_labels_test.py` (needs
   Decal Press in the profile: placement on one copy, every copy its own image and code, a move
   redrawn only after the pause, not while packing, turning in place keeps the code, Alt+D copies,
-  prefix, save and reopen, Remove; `-- --count 200` for timings). Install tested in a fresh
-  profile (downloaded v0.9.0 and enabled it).
-* Not done: undo in a window, export, rotation labels, serials, editing the label's place after
+  prefix, rotation codes with an asterisk and with scale, both on two lines, save and reopen,
+  Remove; `-- --count 200` for timings).
+* Not done: undo in a window, export, serials, editing the label's place after
   attaching (Remove, move it in Decal Press, Make again).
 
 ## Tally
@@ -191,8 +196,7 @@ location label with tests and a screenshot; issues per use case.
 - 0.5 s debounce; redraw mid-drag after a pause is acceptable.
 - Labels placed with Decal Press's own placer, then converted, rather than a placer of our own.
 - Template text `888888` (+ prefix) for the box; narrower codes centered.
-- XYZ Euler, Y in −90..90, 1° on-grid tolerance, reference = the mesh's axes.
-- Network code in one file, gated by online access, rather than no download.
+- XYZ Euler, reference = the mesh's axes (the owner kept the convention; X under 180° from his examples).
 - Labels panel in the Bucket Packer tab, closed by default.
 
 **Questions not asked:**
@@ -200,11 +204,10 @@ location label with tests and a screenshot; issues per use case.
 - Off-grid rotation display; the engineer's convention for Y beyond 90° and gimbal lock.
 - One label with location and rotation, or two labels?
 - Serial order (name, position, packing order) and whether serials survive repacking.
-- Is ending "no network code" acceptable?
 
 **Follow-ups:**
 - Export test with the 3MF fork; per-copy labels in `dp:decals`.
 - Faster drawing for hundreds of copies (smaller canvas, lower resolution).
 - Edit a placed label without removing it; a Decal Press API (`pixels_with_text(img, text)`)
   instead of borrowing `decal_pixels` with swapped settings.
-- Rotation labels (#71), serials with Make Copies (#39, #54).
+- Serials with Make Copies (#39, #54).

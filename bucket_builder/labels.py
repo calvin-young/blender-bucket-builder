@@ -19,20 +19,20 @@ The design is docs/proposals/dynamic-labels.md. In short:
 """
 
 import importlib
-import tempfile
 import time
 
 import bpy
 import numpy as np
 from bpy.app.handlers import persistent
-from bpy.props import EnumProperty, PointerProperty, StringProperty
+from bpy.props import BoolProperty, EnumProperty, FloatProperty, PointerProperty, StringProperty
 from bpy.types import Operator, PropertyGroup
 
 from . import props
-from .labelcode import location_code, is_inside
+from .labelcode import location_code, is_inside, rotation_code, rotation_part
 
 DP_REPO = "calvin-young/blender-decal-press"
-DIGITS = "888888"             # the widest code, so every code fits the template's box
+DIGITS = "888888"             # the widest location code, so every code fits the template's box
+LETTERS = "WWW*"              # a wide rotation code
 DEBOUNCE = 0.5                # seconds without a move before labels are redrawn
 OWNER_KEY = "bb_label_owner"  # on a per-copy material: the object it belongs to
 COPY_KEY = "bb_label_copy"    # on a per-copy material and image
@@ -59,21 +59,7 @@ def decal_press():
     return None
 
 
-def install_decal_press():
-    """Download the newest Decal Press release and install it as an extension. (ok, message)."""
-    if not bpy.app.online_access:
-        return False, ("Online access is off: turn on Allow Online Access in Preferences > System, "
-                       f"or install Decal Press from github.com/{DP_REPO}/releases")
-    try:
-        from . import fetch
-        tag, path = fetch.decal_press_zip(tempfile.mkdtemp(prefix="bb-decal-press-"))
-        bpy.ops.extensions.package_install_files(filepath=path, repo="user_default",
-                                                 enable_on_install=True)
-    except Exception as e:                             # noqa: BLE001  (offline, no such release)
-        return False, f"Could not install Decal Press: {e}"
-    if decal_press() is None:
-        return False, "Decal Press was downloaded but did not turn on: enable it in Preferences > Add-ons"
-    return True, f"Installed Decal Press {tag}"
+DP_RELEASES = f"https://github.com/{DP_REPO}/releases"
 
 
 # ---------------------------------------------------------------------------
@@ -104,13 +90,26 @@ def code_of(scene, obj):
     return location_code(c, lo, hi), is_inside(c, lo, hi)
 
 
+def rotation_of(obj):
+    """The part's rotation code relative to its mesh's own axes (rotation 0, 0, 0 = AAA)."""
+    return rotation_code(rotation_part(obj.matrix_world))[0]
+
+
+def lines_of(scene, lab, obj):
+    """The label's text for obj, one string per line."""
+    if lab.shows == 'ROTATION':
+        return [lab.prefix + rotation_of(obj)]
+    loc = lab.prefix + code_of(scene, obj)[0]
+    return [loc, rotation_of(obj)] if lab.shows == 'BOTH' else [loc]
+
+
 # ---------------------------------------------------------------------------
 # the label on a mesh and its copies
 # ---------------------------------------------------------------------------
 
 def label_of(mesh):
     lab = getattr(mesh, "bucket_builder_label", None)
-    return lab if lab is not None and lab.kind != 'NONE' and lab.template is not None else None
+    return lab if lab is not None and lab.on and lab.template is not None else None
 
 
 def copies(scene, mesh):
@@ -129,26 +128,71 @@ def template_slots(mesh, template):
     return [i for i, m in enumerate(mesh.materials) if _tex_nodes(m, template)]
 
 
-def text_for(lab, code):
-    return f"{lab.prefix}{code}"
-
-
 class _Text:
-    """Decal settings with other text: Decal Press draws it in the template's layout."""
+    """Decal settings with other text (and, for one line of two, half the box, moved up or
+    down): Decal Press draws it in the template's layout."""
 
-    def __init__(self, s, text):
+    def __init__(self, s, text, **over):
         self._s, self.text, self.letter_mm = s, text, 0.0
+        self.__dict__.update(over)
 
     def __getattr__(self, name):
         return getattr(self._s, name)
 
 
-def draw(img, template, text):
-    """Draw `text` into img, laid out as the template decal (same box, same canvas)."""
+def _template_text(lab):
+    """What the template decal says: the widest text, so its box fits every code. Two lines are
+    drawn in a box twice as high, so the template has about half the characters at twice the
+    letter height (line_mm per line)."""
+    if lab.shows == 'ROTATION':
+        return lab.prefix + LETTERS
+    one = lab.prefix + DIGITS
+    return one[:(len(one) + 1) // 2] if lab.shows == 'BOTH' else one
+
+
+def _shape_template(lab):
+    """Set the template's text and letter height for what the label shows (Decal Press refits)."""
+    s = lab.template.decal_press
+    if lab.line_mm <= 0:
+        lab.line_mm = s.letter_height if s.size_mode == 'HEIGHT' else 3.0
+    height = lab.line_mm * (2.0 if lab.shows == 'BOTH' else 1.0)
+    if s.size_mode != 'HEIGHT':
+        s.size_mode = 'HEIGHT'
+    if abs(s.letter_height - height) > 1e-6:
+        s.letter_height = height
+    text = _template_text(lab)
+    if s.text != text:
+        s.text = text
+
+
+def label_pixels(dp, s, lines):
+    """RGBA pixels of the label: one line as Decal Press draws it in the template's box, two
+    lines each in half the box (top and bottom), same image size."""
+    if len(lines) == 1:
+        return dp.decal_pixels(_Text(s, lines[0]))
+    h = s.height_mm
+    pad = s.pad_mm / 2 if s.pad_mm >= 0 else s.pad_mm
+    x0, y0, x1, y1 = s.canvas
+    out = None
+    for line, shift in zip(lines, (-h / 4, h / 4)):    # canvas down = text up
+        px = dp.decal_pixels(_Text(s, line, height_mm=h / 2, pad_mm=pad,
+                                   canvas=(x0, y0 + shift, x1, y1 + shift)))
+        if out is None:
+            out = px
+        elif px.shape == out.shape:
+            out[..., 3] = np.maximum(out[..., 3], px[..., 3])
+        else:                                          # (never seen) fall back to one line
+            return dp.decal_pixels(_Text(s, " ".join(lines)))
+    return out
+
+
+def draw(img, template, lines):
+    """Draw the label's lines into img, laid out as the template decal (same box, same canvas)."""
     dp = decal_press()
     if dp is None:
         return False
-    rgba = dp.decal_pixels(_Text(template.decal_press, text))
+    text = "\n".join(lines)
+    rgba = label_pixels(dp, template.decal_press, lines)
     h, w = rgba.shape[:2]
     if tuple(img.size) != (w, h):
         img.source = 'GENERATED'
@@ -220,25 +264,32 @@ def refresh(scene, objects=None, force=False):
                     peers[mat.name] = 1
             else:
                 img = imgs.pop()
-            code, _inside = code_of(scene, o)
-            text = text_for(lab, code)
+            lines = lines_of(scene, lab, o)
+            text = "\n".join(lines)
             if force or fresh or _drawn.get(img.session_uid) != (text, img.as_pointer()) \
                     or img.get(COPY_KEY) != text:
-                if draw(img, template, text):
+                if draw(img, template, lines):
                     drawn += 1
     return drawn
 
 
-def attach(scene, obj, template, prefix=""):
-    """Make decal `template` on obj's mesh a location label for every copy of the mesh."""
+def attach(scene, obj, template, prefix=None, shows=None):
+    """Make decal `template` on obj's mesh a dynamic label for every copy of the mesh."""
     mesh = obj.data
     lab = mesh.bucket_builder_label
-    lab.prefix = prefix
-    lab.template = template
-    lab.kind = 'LOCATION'
-    s = template.decal_press
-    if s.text != prefix + DIGITS:
-        s.text = prefix + DIGITS        # Decal Press refits the box for the widest code
+    _busy[0] = True
+    try:
+        if prefix is not None:
+            lab.prefix = prefix
+        if shows is not None:
+            lab.shows = shows
+        lab.template = template
+        s = template.decal_press
+        lab.line_mm = s.letter_height if s.size_mode == 'HEIGHT' else 3.0
+        lab.on = True
+        _shape_template(lab)
+    finally:
+        _busy[0] = False
     return refresh(scene, copies(scene, mesh), force=True)
 
 
@@ -256,10 +307,15 @@ def detach(scene, mesh):
                 bpy.data.materials.remove(m)
                 if img is not None and img.users == 0:
                     bpy.data.images.remove(img)
-    lab.kind = 'NONE'
+    _busy[0] = True
+    lab.on = False
     lab.template = None
+    _busy[0] = False
     if template is not None:
-        template.decal_press.text = "Label"
+        s = template.decal_press
+        if lab.line_mm > 0 and s.size_mode == 'HEIGHT':
+            s.letter_height = lab.line_mm
+        s.text = "Label"
 
 
 def last_text_decal(obj):
@@ -368,35 +424,42 @@ def _on_save(*_args):
 # settings and operators
 # ---------------------------------------------------------------------------
 
-def _on_prefix(self, context):
-    if self.kind != 'NONE' and self.template is not None:
-        s = self.template.decal_press
-        if s.text != self.prefix + DIGITS:
-            s.text = self.prefix + DIGITS
-        mesh = self.id_data
-        refresh(context.scene, copies(context.scene, mesh), force=True)
+_busy = [False]
+
+
+def _on_layout(self, context):
+    """Prefix or contents changed: refit the template and redraw every copy."""
+    if _busy[0] or not self.on or self.template is None:
+        return
+    _shape_template(self)
+    refresh(context.scene, copies(context.scene, self.id_data), force=True)
+
+
+SHOWS = (('LOCATION', "Location", "Where the part sits in its bucket: XXYYZZ, 00 to 99 per axis"),
+         ('ROTATION', "Rotation", "How the part is turned: three letters, A = 0 to X = 345 degrees "
+                                  "in 15 degree steps about X, Y and Z (AAA = as modeled)"),
+         ('BOTH', "Both", "Location above rotation, on two lines"))
 
 
 class BucketBuilderLabel(PropertyGroup):
     """On a mesh: the dynamic label its copies show."""
-    kind: EnumProperty(items=(('NONE', "None", ""),
-                              ('LOCATION', "Location", "Where the part sits in the bucket: XXYYZZ")),
-                       default='NONE')
+    on: BoolProperty(default=False)
+    shows: EnumProperty(name="Shows", items=SHOWS, default='LOCATION', update=_on_layout)
     template: PointerProperty(type=bpy.types.Image)
-    prefix: StringProperty(name="Prefix", default="", update=_on_prefix,
-                           description="Text before the code, e.g. L- gives L-505050")
+    line_mm: FloatProperty(default=0.0)       # letter height of one line, as placed
+    prefix: StringProperty(name="Prefix", default="", update=_on_layout,
+                           description="Text before the first code, e.g. L- gives L-505050")
 
 
-class BUCKETBUILDER_OT_install_decal_press(Operator):
-    bl_idname = "bucketbuilder.install_decal_press"
-    bl_label = "Install Decal Press"
-    bl_description = (f"Download the newest Decal Press release from github.com/{DP_REPO} and install "
-                      "it. Labels are drawn by it")
+class BUCKETBUILDER_OT_get_decal_press(Operator):
+    bl_idname = "bucketbuilder.get_decal_press"
+    bl_label = "Get Decal Press"
+    bl_description = ("Open Decal Press's releases page in the browser. Download the newest zip, then "
+                      "drag it into Blender (or Preferences > Get Extensions > Install from Disk)")
 
     def execute(self, context):
-        ok, msg = install_decal_press()
-        self.report({'INFO'} if ok else {'ERROR'}, msg)
-        return {'FINISHED'} if ok else {'CANCELLED'}
+        bpy.ops.wm.url_open(url=DP_RELEASES)
+        return {'FINISHED'}
 
 
 class BUCKETBUILDER_OT_label_place(Operator):
@@ -423,9 +486,9 @@ class BUCKETBUILDER_OT_label_place(Operator):
 
 class BUCKETBUILDER_OT_label_location(Operator):
     bl_idname = "bucketbuilder.label_location"
-    bl_label = "Make Location Label"
-    bl_description = ("Turn the active part's last text decal into a location label: every copy of "
-                      "the part shows where it sits in the bucket (XXYYZZ, 00 to 99 per axis)")
+    bl_label = "Make Label"
+    bl_description = ("Turn the active part's last text decal into a dynamic label: every copy of "
+                      "the part shows where it sits in the bucket (XXYYZZ) and/or how it is turned")
     bl_options = {'REGISTER', 'UNDO'}
 
     @classmethod
@@ -439,17 +502,17 @@ class BUCKETBUILDER_OT_label_location(Operator):
         if img is None:
             self.report({'ERROR'}, "Place a label on the part first (Place Label)")
             return {'CANCELLED'}
-        n = attach(context.scene, o, img, prefix=o.data.bucket_builder_label.prefix)
+        n = attach(context.scene, o, img)
         _meshes_cache[0] = 0.0
         k = len(copies(context.scene, o.data))
-        self.report({'INFO'}, f"Location label on {k} cop{'y' if k == 1 else 'ies'} ({n} drawn)")
+        self.report({'INFO'}, f"Label on {k} cop{'y' if k == 1 else 'ies'} ({n} drawn)")
         return {'FINISHED'}
 
 
 class BUCKETBUILDER_OT_label_update(Operator):
     bl_idname = "bucketbuilder.label_update"
     bl_label = "Update Labels"
-    bl_description = "Redraw every location label now (they also update by themselves after a move)"
+    bl_description = "Redraw every label now (they also update by themselves after a move)"
     bl_options = {'REGISTER', 'UNDO'}
 
     def execute(self, context):
@@ -461,7 +524,7 @@ class BUCKETBUILDER_OT_label_update(Operator):
 class BUCKETBUILDER_OT_label_remove(Operator):
     bl_idname = "bucketbuilder.label_remove"
     bl_label = "Remove Label"
-    bl_description = "Take the location label off every copy of the active part"
+    bl_description = "Take the label off every copy of the active part"
     bl_options = {'REGISTER', 'UNDO'}
 
     @classmethod
@@ -482,7 +545,8 @@ def draw_panel(layout, context):
         col = layout.column()
         col.label(text="Labels are drawn by Decal Press,", icon='INFO')
         col.label(text="a free add-on of the same author.")
-        col.operator("bucketbuilder.install_decal_press", icon='IMPORT')
+        col.operator("bucketbuilder.get_decal_press", icon='URL')
+        col.label(text="Then drag its zip into Blender.")
         return
     o = context.active_object
     if o is None or o.type != 'MESH':
@@ -495,20 +559,23 @@ def draw_panel(layout, context):
         col.operator_context = 'INVOKE_DEFAULT'
         col.operator("bucketbuilder.label_place", icon='RESTRICT_SELECT_OFF')
         col.operator("bucketbuilder.label_location", icon='EMPTY_AXIS')
-        layout.prop(o.data.bucket_builder_label, "prefix")
+        settings = o.data.bucket_builder_label
+        layout.row().prop(settings, "shows", expand=True)
+        layout.prop(settings, "prefix")
         return
-    code, inside = code_of(context.scene, o)
+    inside = code_of(context.scene, o)[1]
     box = layout.box()
-    box.label(text=f"Location label on {len(group)} cop{'y' if len(group) == 1 else 'ies'}",
-              icon='EMPTY_AXIS')
-    box.label(text=f"This one: {text_for(lab, code)}" + ("" if inside else "  (outside the volume)"))
+    box.label(text=f"Label on {len(group)} cop{'y' if len(group) == 1 else 'ies'}", icon='EMPTY_AXIS')
+    box.label(text="This one: " + " / ".join(lines_of(context.scene, lab, o))
+              + ("" if inside or lab.shows == 'ROTATION' else "  (outside the volume)"))
+    layout.row().prop(lab, "shows", expand=True)
     layout.prop(lab, "prefix")
     row = layout.row(align=True)
     row.operator("bucketbuilder.label_update", icon='FILE_REFRESH')
     row.operator("bucketbuilder.label_remove", icon='X')
 
 
-CLASSES = (BucketBuilderLabel, BUCKETBUILDER_OT_install_decal_press, BUCKETBUILDER_OT_label_place,
+CLASSES = (BucketBuilderLabel, BUCKETBUILDER_OT_get_decal_press, BUCKETBUILDER_OT_label_place,
            BUCKETBUILDER_OT_label_location, BUCKETBUILDER_OT_label_update, BUCKETBUILDER_OT_label_remove)
 _HANDLERS = (('depsgraph_update_post', _on_depsgraph), ('undo_post', _on_undo), ('redo_post', _on_undo),
              ('load_post', _on_load), ('save_pre', _on_save))

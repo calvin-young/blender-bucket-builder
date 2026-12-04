@@ -172,6 +172,24 @@ def main():
     check(r['mode'] == 'FIT' and all(g < 0.01 * diag for g in gaps.values()),
           'modelled in other coordinates: fitted to every copy', (r['mode'], gaps))
 
+    # ---- Rename Copies (off by default): the copies take the replacement's name, in name order
+    for o in list(bpy.data.objects):
+        bpy.data.objects.remove(o)
+    k = mesh_object("part-030", *meshes.box((10.0, 10.0, 10.0)), None, at(20, 20, 10))
+    for i, x in enumerate((60, 40)):
+        c = bpy.data.objects.new(f"part-030.00{i + 1}", k.data)
+        sc.collection.objects.link(c)
+        c.matrix_world = at(x, 20, 10)
+    stand = mesh_object("part-A", *meshes.box((10.0, 10.0, 10.0)), None, at(300, 0, 10))
+    check(not swap.BUCKETBUILDER_OT_replace_part.__annotations__['rename'].keywords['default'],
+          'Rename Copies is off by default')
+    swap.replace(sc, k, stand, 'COORDS', rename=True)
+    names = {o.name: tuple(round(v) for v in o.matrix_world.translation) for o in bpy.data.objects}
+    check(stand.name == "part-A" and names.get("part-A.001") == (20, 20, 10) and names.get("part-A.002") == (60, 20, 10)
+          and names.get("part-A.003") == (40, 20, 10),
+          'Rename Copies: part-A.001, .002, .003 in the order of the old names; the replacement keeps part-A',
+          sorted(names))
+
     # ---- the live check sees the new meshes: a larger stand-in collides with its neighbor
     for o in list(bpy.data.objects):
         bpy.data.objects.remove(o)

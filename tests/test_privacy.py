@@ -3,9 +3,8 @@
 
     python3 tests/test_privacy.py
 
-* nothing in it can reach the network except Install Decal Press: network
-  modules are imported in `fetch.py` alone, which only reaches GitHub, and the
-  manifest's network permission names that button;
+* nothing in it can reach the network: no network module is imported and the
+  manifest asks for no network permission;
 * the packer's job folder holds geometry and numbers, no names;
 * what a failed packer run or a failed command shows names no folder, file
   or part, and no traceback;
@@ -87,22 +86,20 @@ def network_tests():
                 n += 1
                 path = os.path.join(root, name)
                 bad = sorted({m for m in imports_of(path) if m in NETWORK or m == '__import__'})
-                if name == 'fetch.py' and root == ADDON:
-                    bad = [m for m in bad if m != 'urllib']
-                    with open(path, encoding='utf-8') as f:
-                        hosts = set(re.findall(r'https?://([^/"\']+)', f.read()))
-                    check(hosts <= {'api.github.com', 'github.com', 'objects.githubusercontent.com'},
-                          'fetch.py only reaches GitHub', ', '.join(sorted(hosts)))
                 if bad:
                     found.append('%s: %s' % (os.path.relpath(path, ADDON), ', '.join(bad)))
                 with open(path, encoding='utf-8') as f:
-                    if 'url_open' in f.read():
-                        found.append('%s: opens a web address' % os.path.relpath(path, ADDON))
+                    text = f.read()
+                # the one web page the add-on opens, in the user's browser, on a button: where to
+                # get Decal Press (labels.py); the add-on itself downloads nothing
+                if 'url_open' in text and not (name == 'labels.py' and root == ADDON
+                                               and text.count('url_open') == 1
+                                               and 'https://github.com/{DP_REPO}/releases' in text):
+                    found.append('%s: opens a web address' % os.path.relpath(path, ADDON))
     check(n > 20, 'looked at %d source files' % n)
-    check(not found, 'no network module is imported outside fetch.py', '; '.join(found))
+    check(not found, 'no network module is imported anywhere', '; '.join(found))
     perms = permissions()
-    check(perms <= {'clipboard', 'network'}, 'the manifest asks for the clipboard and the network only',
-          ', '.join(sorted(perms)) or 'none')
+    check('network' not in perms, 'the manifest asks for no network permission', ', '.join(sorted(perms)) or 'none')
 
 
 # ------------------------------------------------------------------ the job folder

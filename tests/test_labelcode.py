@@ -44,14 +44,22 @@ check(lc.rotation_code(lc.matrix_xyz(90, 0, 270)) == ("GAS", True), "90 X, 0 Y, 
 check(lc.rotation_angles("GAS") == (90.0, 0.0, 270.0), "GAS reads back")
 check(lc.rotation_code(lc.matrix_xyz(15, 30, 345))[0] == "BCX", "15 / 30 / 345")
 code, grid = lc.rotation_code(lc.matrix_xyz(7, 0, 0))
-check(code == "AAA" and not grid, "7 degrees snaps to A and is flagged off the grid")
+check(code == "A*AA" and not grid, "7 degrees rounds to A, with an asterisk")
 code, grid = lc.rotation_code(lc.matrix_xyz(8, 0, 0))
-check(code == "BAA" and not grid, "8 degrees snaps to B")
+check(code == "B*AA" and not grid, "8 degrees rounds to B")
+check(lc.rotation_code(lc.matrix_xyz(30.09, 0, 0)) == ("CAA", True), "30.09 degrees: plain C (owner's threshold)")
+check(lc.rotation_code(lc.matrix_xyz(30.1, 0, 0)) == ("C*AA", False), "30.1 degrees: C* (owner's threshold)")
+check(lc.rotation_code(lc.matrix_xyz(0, 0, 89.8))[0] == "AAG*", "the asterisk follows its own letter")
+check(lc.rotation_code(lc.matrix_xyz(90, 180, 0))[0] == "GMA", "90 / 180 / 0 is GMA, not SAM (X under 180)")
+check(lc.rotation_code(lc.matrix_xyz(90, 180, 270))[0] == "GMS", "90 / 180 / 270 is GMS")
+check(lc.rotation_code(lc.matrix_xyz(0, 270, 0))[0] == "ASA", "0 / 270 / 0 is ASA")
+m = np.diag([2.0, 3.0, 0.5, 1.0]); m[:3, :3] = lc.matrix_xyz(90, 0, 270) @ np.diag([2.0, 3.0, 0.5])
+check(lc.rotation_code(lc.rotation_part(m))[0] == "GAS", "scale is taken out of an object matrix")
 ok = True
 for _ in range(300):
     a = rng.integers(0, 24, 3) * 15.0
     code, grid = lc.rotation_code(lc.matrix_xyz(*a))
-    ok &= grid and np.allclose(lc.matrix_xyz(*lc.rotation_angles(code)), lc.matrix_xyz(*a), atol=1e-9)
+    ok &= grid and lc.rotation_angles_of(lc.matrix_xyz(*lc.rotation_angles(code)))[0] < 180 and np.allclose(lc.matrix_xyz(*lc.rotation_angles(code)), lc.matrix_xyz(*a), atol=1e-9)
 check(ok, "every 15 degree rotation codes to a code that names the same rotation")
 # Euler angles are not unique: 180 / 180 / 180 is the identity
 check(lc.rotation_code(lc.matrix_xyz(180, 180, 180))[0] == "AAA", "180/180/180 = AAA (one code per rotation)")

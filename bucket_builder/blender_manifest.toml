@@ -16,4 +16,3 @@ tags = ["3D View", "Mesh"]
 
 [permissions]
 clipboard = "Copy the performance report"
-network = "Install Decal Press (for labels) from GitHub, only when asked"

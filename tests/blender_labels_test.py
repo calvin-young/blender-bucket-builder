@@ -156,6 +156,39 @@ def main():
     check(own_image(a).get(labels.COPY_KEY) == "L-" + want[0], "a prefix redraws every copy",
           own_image(a).get(labels.COPY_KEY))
 
+    # rotation labels (#71) and both on two lines
+    from math import radians
+    lab = a.data.bucket_builder_label
+    lab.prefix = ""
+    lab.shows = 'ROTATION'
+    tpl = lab.template.decal_press
+    check(tpl.text == "WWW*" and abs(tpl.letter_height - lab.line_mm) < 1e-6, "rotation: template refitted",
+          (tpl.text, tpl.letter_height))
+    check(own_image(a).get(labels.COPY_KEY) == "AAA", "a part as modeled shows AAA", own_image(a).get(labels.COPY_KEY))
+    for o, rot, want_r in ((copies[1], (90, 0, 270), "GAS"), (copies[2], (90, 180, 0), "GMA"),
+                           (copies[3], (30.1, 0, 0), "C*AA")):
+        o.rotation_euler = tuple(radians(v) for v in rot)
+        labels._dirty.add(o.name)
+    settle()
+    got = [own_image(o).get(labels.COPY_KEY) for o in copies[1:4]]
+    check(got == ["GAS", "GMA", "C*AA"], "turned copies show their rotation codes (GAS, GMA, an asterisk)", got)
+    copies[1].scale = (2.0, 0.5, 1.0)
+    labels._dirty.add(copies[1].name)
+    settle()
+    check(own_image(copies[1]).get(labels.COPY_KEY) == "GAS", "scale doesn't change the rotation code")
+    lab.shows = 'BOTH'
+    check(abs(tpl.letter_height - 2 * lab.line_mm) < 1e-6, "both: the template's box is two lines high")
+    im = own_image(copies[1])
+    loc1 = lc.location_code(labels.part_center(copies[1]), lo, hi)
+    check(im.get(labels.COPY_KEY) == loc1 + "\nGAS", "both: location above rotation", repr(im.get(labels.COPY_KEY)))
+    w, h = im.size
+    al = alpha(im).reshape(h, w)
+    rows = np.nonzero(al.max(axis=1) > 0.5)[0]
+    gaps = np.nonzero(np.diff(rows) > 1)[0]
+    check(len(gaps) >= 1, "both: two separate lines of ink", len(gaps))
+    lab.shows = 'LOCATION'
+    check(abs(tpl.letter_height - lab.line_mm) < 1e-6 and tpl.text == "888888", "back to location: one line again")
+
     # save and reopen: the images are packed, the codes still match
     path = os.path.join(tempfile.mkdtemp(), "labels.blend")
     bpy.ops.wm.save_as_mainfile(filepath=path)
