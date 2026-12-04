@@ -3,7 +3,7 @@
 Versions are tagged `vX.Y.Z` on GitHub, each with a pre-release and its zip. Notes on versions
 before 1.6.4 are in `AGENTS.md` ("Working notes: state") and the GitHub releases.
 
-## Unreleased
+## 1.9.0 (2026-12-04)
 
 * **Labels that follow the part** (#70, #71; panel Labels in the Bucket Packer tab): place a label once on
   a part with Decal Press, choose what it shows and press Make Label; every linked copy then shows its
