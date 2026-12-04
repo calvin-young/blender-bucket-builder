@@ -5,6 +5,14 @@ before 1.6.4 are in `AGENTS.md` ("Working notes: state") and the GitHub releases
 
 ## Unreleased
 
+* **Location labels** (#70, first slice; panel Labels in the Bucket Packer tab): place a label once on a
+  part with Decal Press, press Make Location Label, and every linked copy shows where it sits in its
+  bucket as XXYYZZ (00 at the volume's low corner, 99 at the far one, 505050 in the middle; one step is
+  3.8 x 2.84 x 3.8 mm in a 5600). Each copy gets its own image; a copy redraws 0.5 s after it stops
+  moving, never while the packer runs. Optional prefix. Needs Decal Press: **Install Decal Press**
+  downloads its newest GitHub release (only on that button, only with Blender's online access on; the
+  manifest now asks for the network permission). Design for serials and rotation codes too:
+  docs/proposals/dynamic-labels.md.
 * **Replace Part...** (#67; Manual Packing, and Object > Link/Transfer Data): gives every copy of a part
   another mesh, each copy staying where it was, for example customer parts swapped for stand-ins before a
   file is shared. Copies are linked duplicates and, by default, separate meshes of the same shape however

@@ -35,6 +35,7 @@ Cursor and Gemini CLI read it directly.
     python3 tests/test_pack_boxes.py    # the box stage: boxes on a grid, rows of round parts
     python3 tests/test_pack_minbox.py   # the smallest box: compiled = NumPy, the bound skips nothing better
     python3 tests/test_pack_multi.py    # several buckets per job (overflow), the Compare Layouts presets, about a minute
+    python3 tests/test_labelcode.py      # location and rotation codes of dynamic labels
     python3.11 -m compileall -q bucket_builder   # still valid for Blender 4.2's Python
 
     # in Blender: install the add-on into the profile BLENDER_USER_RESOURCES points to,
@@ -47,6 +48,7 @@ Cursor and Gemini CLI read it directly.
     blender --background --python tests/blender_report_test.py   # Build Report
     blender --background --python tests/blender_pack_test.py     # the Pack operator
     blender --background --python tests/blender_export_test.py   # Export Print File, round trip
+    blender --background --python tests/blender_labels_test.py   # location labels (needs Decal Press in the profile; -- --count 200 for timings)
     blender --background --python tests/blender_buckets_test.py  # several buckets: make, switch, export, delete
     blender --background --python tests/blender_overflow_test.py # Overflow Into New Buckets, Compare Layouts, Keep
     blender --background --python tests/blender_gpu_test.py -- out   # overlay, off screen
@@ -86,6 +88,7 @@ cannot be downloaded.
       swap.py                Replace Part: every copy of a part gets another mesh (matching in pack/match.py)
       report.py              Build Report
       buckets.py             several buckets in one file (collections side by side)
+      labels.py, labelcode.py   dynamic labels (on Decal Press) and their codes; fetch.py: the only network code
       compare.py             Compare Layouts: alternatives packed side by side, Keep This Layout
     tests/                   engine tests, Blender tests, window tests, benchmarks
     benchmarks/private/      local-only; never committed (guarded by a test)
@@ -700,6 +703,14 @@ Union Shells repair). Packed builds are centered in X and Y (#60: `pack/center.p
 `Settings.center_xy`, `props.pack_center`; `tests/test_pack_center.py`). A stop lands inside long steps
 (`pack/stop.py`: `watching` / `check` / `Stopped`, a BaseException; `Job.step` catches it, the worker
 polls the stop file 20 times a second, a cancelled job terminates its pool's processes in `close`).
+
+**2026-12-03 (unreleased on main).** Location labels, first slice (#70; design
+`docs/proposals/dynamic-labels.md`, use cases 1 #39 and 3 #71 still to build). Per-copy images are plain
+images tagged `bb_label_copy`, on per-copy materials tagged `bb_label_owner` / `bb_label_image`; the
+template is a real Decal Press decal whose text is `888888` (+ prefix). Drawn with Decal Press's
+`decal_pixels` on its settings with the text swapped (`labels._Text`). Tested headless with Decal Press
+0.9.0 from a profile of its own; not yet tried in a window, with undo, or through 3MF export. Drawing is
+about 40 ms per copy (200 copies: 8 s to attach). Screenshots: `docs/images/labels/`.
 
 **Next (2026-11-11, the owner's notes):** issues #28 - #40: overlay
 drawing order, inside-out and non-manifold checks, hidden parts by

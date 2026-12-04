@@ -836,6 +836,17 @@ class BUCKETBUILDER_PT_arrange(_Base, Panel):
         layout.prop(st, "snap_to_volume", icon='SNAP_ON' if st.snap_to_volume else 'SNAP_OFF')
 
 
+class BUCKETBUILDER_PT_labels(_Base, Panel):
+    bl_label = "Labels"
+    bl_idname = "BUCKETBUILDER_PT_labels"
+    bl_category = "Bucket Packer"
+    bl_options = {'DEFAULT_CLOSED'}
+
+    def draw(self, context):
+        from . import labels
+        labels.draw_panel(self.layout, context)
+
+
 class BUCKETBUILDER_PT_export(_Base, Panel):
     bl_label = "Export"
     bl_idname = "BUCKETBUILDER_PT_export"
@@ -873,6 +884,7 @@ CLASSES = (
     BUCKETBUILDER_PT_collisions,
     BUCKETBUILDER_PT_parts,
     BUCKETBUILDER_PT_arrange,
+    BUCKETBUILDER_PT_labels,
     BUCKETBUILDER_PT_report,
     BUCKETBUILDER_PT_pack,
     BUCKETBUILDER_PT_options,

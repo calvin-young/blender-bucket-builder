@@ -656,6 +656,14 @@ Report row; not in the Problems list, and the packer doesn't stagger tops yet (t
 - Revisit if: a fit lands on the wrong one of two nearly symmetric turns (As Placed is the way out);
   rebuilds with other topology on purpose need matching by evaluated geometry.
 
+### Dynamic labels (2026-12-03, proposed; location slice built)
+
+Labels are a Bucket Builder feature on top of Decal Press (owner, 2026-12-03). Placed once with Decal
+Press; linked copies keep one mesh and get per-copy pixels through object-linked material slots; codes
+are pure functions in `labelcode.py`. Location = center of the part's own box in its bucket's full
+volume, floor per axis. The add-on's only network code is `fetch.py` (Install Decal Press). Details,
+measurements and open questions: [proposals/dynamic-labels.md](proposals/dynamic-labels.md).
+
 ## Tried and abandoned
 
 **Hiding the snap wireframe**
