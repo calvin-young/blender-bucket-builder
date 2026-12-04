@@ -19,6 +19,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
+from . import figure
 from .pack import metrics, plot, quality
 
 BAND = 1.0                  # mm, layer band of the profile
@@ -61,7 +62,8 @@ class BuildReport:
         self.t_job = 0.0
         self.pixels = None            # the profile pictures, {icon name: pixels} (figure.render)
         self.picked = frozenset()     # names of the selected parts, marked in the picture
-        self.settings = None          # the scene's settings at the last step (the targets on the plot)
+        self.settings = None          # the plot's settings at the last step (figure.snapshot: plain values,
+                                      # never the scene's struct, which undo frees: a crash in 1.9.0)
         self.look = None              # the interface size and targets the pictures were drawn for
         self._ex = None
         self.workers = max(1, metrics.default_workers() - 1)
@@ -120,7 +122,8 @@ class BuildReport:
         from . import figure
         if self.result is None or self.pixels is None:
             return False
-        self.settings = st
+        self.settings = figure.snapshot(st)
+        st = self.settings
         if (figure.key(), tuple(figure.targets(st)), figure.layer_mm(st)) == self.look:
             return False
         self._draw(self.result)
@@ -165,7 +168,7 @@ class BuildReport:
         if self.result is not None and getattr(self.result, 'target', None) != target:
             # the density target the dense layers are judged by (#64): no new measurement needed
             self.result.target = target
-            self.settings = st
+            self.settings = figure.snapshot(st)
             self._draw(self.result)
             self.serial += 1
             changed = True
@@ -190,7 +193,7 @@ class BuildReport:
                 self.result_sig = sig
                 self.incomplete = self.job_incomplete
                 self.serial += 1
-                self.settings = st
+                self.settings = figure.snapshot(st)
                 self._draw(res)
                 changed = True
             else:

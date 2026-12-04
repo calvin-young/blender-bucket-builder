@@ -41,6 +41,7 @@ LABEL_LETTER_MM = 3.0         # letter height of a label placed from the panel
 
 _dirty = set()                # names of objects whose label may be out of date
 _last_change = [0.0]
+_undo_pending = [False]           # an undo happened: check every label at the next flush
 _drawn = {}                   # image session_uid -> (text, pointer): what its pixels show
 
 
@@ -343,6 +344,8 @@ def _packing():
 def _on_depsgraph(scene, depsgraph):
     if not _labeled_meshes():
         return
+    if _batches and (depsgraph.id_type_updated('MESH') or depsgraph.id_type_updated('MATERIAL')):
+        _batches.clear()
     hit = False
     for u in depsgraph.updates:
         idb = u.id
@@ -370,18 +373,26 @@ def _labeled_meshes():
 
 
 def _flush():
-    if not _dirty:
+    if not _dirty and not _undo_pending[0]:
         return None
     wait = DEBOUNCE - (time.monotonic() - _last_change[0])
     if wait > 0.02:
         return wait
     if _packing():
         return 0.5                              # never while packing; everything after
-    scene = bpy.context.scene
-    names = set(_dirty)
-    _dirty.clear()
-    objs = [scene.objects.get(n) for n in names]
     try:
+        context = bpy.context
+        scene = context.scene
+        context.view_layer.update()             # (never read data from a timer before this: monitor.py)
+        if _undo_pending[0]:
+            _undo_pending[0] = False
+            _dirty.clear()
+            if _labeled_meshes():
+                refresh(scene)
+            return None
+        names = set(_dirty)
+        _dirty.clear()
+        objs = [scene.objects.get(n) for n in names]
         refresh(scene, [o for o in objs if o is not None])
     except Exception as e:                             # noqa: BLE001  (never break the timer)
         print("Bucket Builder labels:", e)
@@ -390,19 +401,19 @@ def _flush():
 
 @persistent
 def _on_undo(*_args):
-    """Undo brings back the codes but not the pixels: redraw what no longer matches."""
+    """Undo brings back the codes but not the pixels. Nothing is read or written here: data is only
+    safe again once Blender has rebuilt its graph, so the timer brings every label up to date."""
     _meshes_cache[0] = 0.0
-    scene = bpy.context.scene
-    for img in bpy.data.images:
-        text = img.get(COPY_KEY)
-        if text and _drawn.get(img.session_uid) != (text, img.as_pointer()):
-            _drawn.pop(img.session_uid, None)
-    if _labeled_meshes():
-        refresh(scene)
+    _batches.clear()
+    _undo_pending[0] = True
+    _last_change[0] = time.monotonic()
+    if not bpy.app.timers.is_registered(_flush):
+        bpy.app.timers.register(_flush, first_interval=DEBOUNCE)
 
 
 @persistent
 def _on_load(*_args):
+    _batches.clear()
     _drawn.clear()
     for img in bpy.data.images:                 # packed with the file: they show their code
         text = img.get(COPY_KEY)
@@ -418,6 +429,134 @@ def _on_save(*_args):
     for img in bpy.data.images:
         if img.get(COPY_KEY) and (img.is_dirty or not img.packed_file):
             img.pack()
+
+
+# ---------------------------------------------------------------------------
+# showing the labels in Solid view
+# ---------------------------------------------------------------------------
+# Blender's Solid view doesn't show layered textures; Decal Press draws its decals on top, but the
+# copies' label images are not Decal Press decals, so they are drawn here the same way (the owner
+# saw nothing on his copies in 1.9.0).
+
+_shader = []
+_batches = {}                 # mesh name -> batch of the label's faces (shared by the copies)
+_draw_handle = []
+
+
+def _label_shader():
+    if not _shader:
+        import gpu
+        iface = gpu.types.GPUStageInterfaceInfo("bucket_builder_label_iface")
+        iface.smooth("VEC2", "uvInterp")
+        info = gpu.types.GPUShaderCreateInfo()
+        info.push_constant("MAT4", "viewProjection")
+        info.push_constant("MAT4", "objectMatrix")
+        info.sampler(0, "FLOAT_2D", "image")
+        info.vertex_in(0, "VEC3", "pos")
+        info.vertex_in(1, "VEC2", "uv")
+        info.vertex_out(iface)
+        info.fragment_out(0, "VEC4", "fragColor")
+        info.vertex_source(
+            "void main() {"
+            "  uvInterp = uv;"
+            "  gl_Position = viewProjection * objectMatrix * vec4(pos, 1.0);"
+            "  gl_Position.z -= 0.00005 * gl_Position.w;"
+            "}")
+        info.fragment_source(
+            "void main() {"
+            "  if (any(lessThan(uvInterp, vec2(0.0))) || any(greaterThan(uvInterp, vec2(1.0))))"
+            "    discard;"
+            "  vec4 c = texture(image, uvInterp);"
+            "  if (c.a < 0.004) discard;"
+            "  fragColor = c;"
+            "}")
+        _shader.append(gpu.shader.create_from_info(info))
+    return _shader[0]
+
+
+def _mesh_batch(obj, lab, depsgraph):
+    """The label's faces of obj's mesh as a batch (positions, label UVs), made once per mesh."""
+    mesh = obj.data
+    if mesh.name in _batches:
+        return _batches[mesh.name]
+    from gpu_extras.batch import batch_for_shader
+    batch = None
+    slots = template_slots(mesh, lab.template)
+    uv_name = lab.template.decal_press.uv_map
+    ev = obj.evaluated_get(depsgraph)
+    me = ev.to_mesh()
+    try:
+        layer = me.uv_layers.get(uv_name)
+        if layer is not None and slots:
+            me.calc_loop_triangles()
+            n = len(me.loop_triangles)
+            tri_loops = np.empty(n * 3, dtype=np.int32)
+            me.loop_triangles.foreach_get("loops", tri_loops)
+            tri_mat = np.empty(n, dtype=np.int32)
+            me.loop_triangles.foreach_get("material_index", tri_mat)
+            loops = tri_loops.reshape(-1, 3)[np.isin(tri_mat, slots)].ravel()
+            if len(loops):
+                loop_vert = np.empty(len(me.loops), dtype=np.int32)
+                me.loops.foreach_get("vertex_index", loop_vert)
+                co = np.empty(len(me.vertices) * 3, dtype=np.float32)
+                me.vertices.foreach_get("co", co)
+                uv = np.empty(len(me.loops) * 2, dtype=np.float32)
+                layer.data.foreach_get("uv", uv)
+                batch = batch_for_shader(_label_shader(), "TRIS",
+                                         {"pos": co.reshape(-1, 3)[loop_vert[loops]],
+                                          "uv": uv.reshape(-1, 2)[loops]})
+    finally:
+        ev.to_mesh_clear()
+    _batches[mesh.name] = batch
+    return batch
+
+
+def own_image(obj):
+    """The label image obj shows, or None."""
+    for slot in obj.material_slots:
+        m = slot.material if slot.link == 'OBJECT' else None
+        if m is not None and m.get(COPY_KEY) and m.get(OWNER_KEY) == obj.name:
+            return m.get(IMAGE_KEY)
+    return None
+
+
+def _draw_solid():
+    context = bpy.context
+    space = context.space_data
+    if space is None or space.shading.type != 'SOLID' or not space.overlay.show_overlays \
+            or not getattr(context.scene, "decal_press_show_solid", True) or not _labeled_meshes():
+        return
+    import gpu
+    try:
+        depsgraph = context.evaluated_depsgraph_get()
+        shader = _label_shader()
+        vp = context.region_data.perspective_matrix
+    except Exception:                                  # noqa: BLE001
+        return
+    gpu.state.depth_test_set("LESS_EQUAL")
+    gpu.state.depth_mask_set(False)
+    gpu.state.blend_set("ALPHA")
+    try:
+        for obj in context.visible_objects:
+            if obj.type != 'MESH' or obj.data is None:
+                continue
+            lab = label_of(obj.data)
+            img = own_image(obj) if lab is not None else None
+            if img is None:
+                continue
+            batch = _mesh_batch(obj, lab, depsgraph)
+            if batch is None:
+                continue
+            shader.bind()
+            shader.uniform_float("viewProjection", vp)
+            shader.uniform_float("objectMatrix", obj.matrix_world)
+            shader.uniform_sampler("image", gpu.texture.from_image(img))
+            batch.draw(shader)
+    except Exception:                                  # noqa: BLE001  (never break the viewport)
+        pass
+    finally:
+        gpu.state.blend_set("NONE")
+        gpu.state.depth_test_set("NONE")
 
 
 # ---------------------------------------------------------------------------
@@ -449,6 +588,10 @@ class BucketBuilderLabel(PropertyGroup):
     line_mm: FloatProperty(default=0.0)       # letter height of one line, as placed
     prefix: StringProperty(name="Prefix", default="", update=_on_layout,
                            description="Text before the first code, e.g. L- gives L-505050")
+    letter_height: FloatProperty(name="Letter Height", default=LABEL_LETTER_MM, min=0.5, soft_min=2.0,
+                                 soft_max=10.0, precision=1, subtype='DISTANCE', unit='NONE',
+                                 description="Height of the capital letters of a new label, in mm "
+                                             "(2 mm is about the smallest that reads on a print)")
 
 
 class BUCKETBUILDER_OT_get_decal_press(Operator):
@@ -462,23 +605,104 @@ class BUCKETBUILDER_OT_get_decal_press(Operator):
         return {'FINISHED'}
 
 
-class BUCKETBUILDER_OT_label_place(Operator):
-    bl_idname = "bucketbuilder.label_place"
-    bl_label = "Place Label"
-    bl_description = ("Click on the part where its label goes (Decal Press's Place Decal). "
-                      "Then press Make Location Label")
-    bl_options = {'REGISTER', 'UNDO'}
+def placer_ready():
+    """Decal Press is installed, turned on, and its Place Decal operator is registered (an add-on
+    can be listed while it is being reinstalled: the owner saw "could not be found" in 1.9.0)."""
+    if decal_press() is None:
+        return False
+    try:
+        bpy.ops.decal_press.place.get_rna_type()
+        return True
+    except Exception:                                  # noqa: BLE001
+        return False
+
+
+_placing = {}                 # a running Add Label: scene name, decals before, when it started
+PLACE_TIMEOUT = 900.0         # seconds: stop waiting for a placement after this
+
+
+def placing():
+    return bool(_placing)
+
+
+def _decal_names():
+    return {img.name for img in bpy.data.images if getattr(img, "decal_press", None) is not None
+            and img.decal_press.is_decal}
+
+
+def _watch_place():
+    """After Add Label: once Decal Press's placer has finished, the decal it made becomes the label."""
+    dp = decal_press()
+    if not _placing or dp is None:
+        _placing.clear()
+        return None
+    if getattr(dp, "_place_handles", None) and time.monotonic() - _placing["t"] < PLACE_TIMEOUT:
+        return 0.2                                       # still placing
+    info = dict(_placing)
+    _placing.clear()
+    try:
+        context = bpy.context
+        context.view_layer.update()
+        scene = bpy.data.scenes.get(info["scene"]) or context.scene
+        made = [bpy.data.images[n] for n in _decal_names() - info["before"] if n in bpy.data.images]
+        made = [img for img in made if img.decal_press.kind == 'TEXT']
+        if made:
+            img = made[-1]
+            objs = [o for o in dp.decal_objects(img) if o.name in scene.objects]
+            if objs:
+                obj = objs[0]
+                attach(scene, obj, img)
+                _meshes_cache[0] = 0.0
+                try:
+                    win = context.window_manager.windows[0]
+                    with context.temp_override(window=win):
+                        bpy.ops.ed.undo_push(message="Add Label")
+                except Exception:                      # noqa: BLE001  (no window: tests)
+                    pass
+    except Exception as e:                             # noqa: BLE001
+        print("Bucket Builder labels:", e)
+    for win in bpy.context.window_manager.windows:
+        for area in win.screen.areas:
+            area.tag_redraw()
+    return None
+
+
+class BUCKETBUILDER_OT_label_add(Operator):
+    bl_idname = "bucketbuilder.label_add"
+    bl_label = "Add Label"
+    bl_description = ("Click on the part where the label goes. Every copy of the part then shows its "
+                      "own label: where it sits in the bucket, how it is turned, or both")
+    bl_options = {'REGISTER'}
 
     @classmethod
     def poll(cls, context):
-        return decal_press() is not None and context.active_object is not None \
-            and context.active_object.type == 'MESH'
+        o = context.active_object
+        return context.mode == 'OBJECT' and o is not None and o.type == 'MESH' and placer_ready()
 
     def invoke(self, context, event):
+        o = context.active_object
+        if label_of(o.data) is not None:
+            self.report({'INFO'}, "This part has a label: remove it first to place a new one")
+            return {'CANCELLED'}
+        lab = o.data.bucket_builder_label
         new = context.scene.decal_press_new
-        new.kind, new.mode, new.text = 'TEXT', 'LAYER', DIGITS
-        new.letter_height = LABEL_LETTER_MM
-        return bpy.ops.decal_press.place('INVOKE_DEFAULT')
+        new.kind = 'TEXT'
+        new.text = (lab.prefix + LETTERS) if lab.shows == 'ROTATION' else (lab.prefix + DIGITS)
+        new.letter_height = lab.letter_height
+        _placing.clear()
+        _placing.update(scene=context.scene.name, before=_decal_names(), t=time.monotonic())
+        try:
+            res = bpy.ops.decal_press.place('INVOKE_DEFAULT')
+        except Exception as e:                         # noqa: BLE001
+            _placing.clear()
+            self.report({'ERROR'}, f"Decal Press could not start placing: {e}")
+            return {'CANCELLED'}
+        if 'RUNNING_MODAL' not in res and 'FINISHED' not in res:
+            _placing.clear()
+            return {'CANCELLED'}
+        if not bpy.app.timers.is_registered(_watch_place):
+            bpy.app.timers.register(_watch_place, first_interval=0.2)
+        return {'FINISHED'}
 
     def execute(self, context):
         return {'CANCELLED'}
@@ -486,9 +710,9 @@ class BUCKETBUILDER_OT_label_place(Operator):
 
 class BUCKETBUILDER_OT_label_location(Operator):
     bl_idname = "bucketbuilder.label_location"
-    bl_label = "Make Label"
-    bl_description = ("Turn the active part's last text decal into a dynamic label: every copy of "
-                      "the part shows where it sits in the bucket (XXYYZZ) and/or how it is turned")
+    bl_label = "Use Its Decal"
+    bl_description = ("Turn the part's last text decal (placed with Decal Press) into its label, "
+                      "instead of placing a new one")
     bl_options = {'REGISTER', 'UNDO'}
 
     @classmethod
@@ -500,7 +724,7 @@ class BUCKETBUILDER_OT_label_location(Operator):
         o = context.active_object
         img = last_text_decal(o)
         if img is None:
-            self.report({'ERROR'}, "Place a label on the part first (Place Label)")
+            self.report({'ERROR'}, "The part has no text decal: use Add Label")
             return {'CANCELLED'}
         n = attach(context.scene, o, img)
         _meshes_cache[0] = 0.0
@@ -539,9 +763,9 @@ class BUCKETBUILDER_OT_label_remove(Operator):
 
 
 def draw_panel(layout, context):
-    """The Labels panel's contents (ui.BUCKETBUILDER_PT_labels)."""
-    dp = decal_press()
-    if dp is None:
+    """The Labels panel's contents (ui.BUCKETBUILDER_PT_labels): what the label shows, then one
+    button that places it; the copies follow by themselves."""
+    if decal_press() is None:
         col = layout.column()
         col.label(text="Labels are drawn by Decal Press,", icon='INFO')
         col.label(text="a free add-on of the same author.")
@@ -550,32 +774,39 @@ def draw_panel(layout, context):
         return
     o = context.active_object
     if o is None or o.type != 'MESH':
-        layout.label(text="Select a part")
+        layout.label(text="Select a part to label")
         return
+    settings = o.data.bucket_builder_label
     lab = label_of(o.data)
-    group = copies(context.scene, o.data)
+    col = layout.column()
+    col.use_property_split = True
+    col.use_property_decorate = False
+    col.row().prop(settings, "shows", expand=True)
+    col.prop(settings, "prefix")
     if lab is None:
-        col = layout.column(align=True)
-        col.operator_context = 'INVOKE_DEFAULT'
-        col.operator("bucketbuilder.label_place", icon='RESTRICT_SELECT_OFF')
-        col.operator("bucketbuilder.label_location", icon='EMPTY_AXIS')
-        settings = o.data.bucket_builder_label
-        layout.row().prop(settings, "shows", expand=True)
-        layout.prop(settings, "prefix")
+        col.prop(settings, "letter_height")
+        row = layout.row()
+        row.scale_y = 1.4
+        if placing():
+            row.label(text="Click on the part where the label goes", icon='RESTRICT_SELECT_OFF')
+            return
+        row.operator_context = 'INVOKE_DEFAULT'
+        row.operator("bucketbuilder.label_add", icon='ADD')
+        if last_text_decal(o) is not None:
+            layout.operator("bucketbuilder.label_location", icon='EYEDROPPER')
         return
+    group = copies(context.scene, o.data)
     inside = code_of(context.scene, o)[1]
     box = layout.box()
-    box.label(text=f"Label on {len(group)} cop{'y' if len(group) == 1 else 'ies'}", icon='EMPTY_AXIS')
+    box.label(text=f"Label on {len(group)} cop{'y' if len(group) == 1 else 'ies'}", icon='CHECKMARK')
     box.label(text="This one: " + " / ".join(lines_of(context.scene, lab, o))
               + ("" if inside or lab.shows == 'ROTATION' else "  (outside the volume)"))
-    layout.row().prop(lab, "shows", expand=True)
-    layout.prop(lab, "prefix")
     row = layout.row(align=True)
     row.operator("bucketbuilder.label_update", icon='FILE_REFRESH')
     row.operator("bucketbuilder.label_remove", icon='X')
 
 
-CLASSES = (BucketBuilderLabel, BUCKETBUILDER_OT_get_decal_press, BUCKETBUILDER_OT_label_place,
+CLASSES = (BucketBuilderLabel, BUCKETBUILDER_OT_get_decal_press, BUCKETBUILDER_OT_label_add,
            BUCKETBUILDER_OT_label_location, BUCKETBUILDER_OT_label_update, BUCKETBUILDER_OT_label_remove)
 _HANDLERS = (('depsgraph_update_post', _on_depsgraph), ('undo_post', _on_undo), ('redo_post', _on_undo),
              ('load_post', _on_load), ('save_pre', _on_save))
@@ -585,6 +816,8 @@ def register():
     for cls in CLASSES:
         bpy.utils.register_class(cls)
     bpy.types.Mesh.bucket_builder_label = PointerProperty(type=BucketBuilderLabel)
+    if not bpy.app.background:
+        _draw_handle.append(bpy.types.SpaceView3D.draw_handler_add(_draw_solid, (), 'WINDOW', 'POST_VIEW'))
     for name, fn in _HANDLERS:
         getattr(bpy.app.handlers, name).append(fn)
 
@@ -594,8 +827,13 @@ def unregister():
         lst = getattr(bpy.app.handlers, name)
         if fn in lst:
             lst.remove(fn)
-    if bpy.app.timers.is_registered(_flush):
-        bpy.app.timers.unregister(_flush)
+    while _draw_handle:
+        bpy.types.SpaceView3D.draw_handler_remove(_draw_handle.pop(), 'WINDOW')
+    _batches.clear()
+    _shader.clear()
+    for fn in (_flush, _watch_place):
+        if bpy.app.timers.is_registered(fn):
+            bpy.app.timers.unregister(fn)
     del bpy.types.Mesh.bucket_builder_label
     for cls in reversed(CLASSES):
         bpy.utils.unregister_class(cls)

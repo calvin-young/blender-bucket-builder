@@ -115,6 +115,17 @@ def targets(st):
     return out
 
 
+def snapshot(st):
+    """The settings the plot reads, as plain values. The Build Report keeps them between ticks; the
+    scene's own settings struct must not be kept: undo frees it, and reading it then crashed Blender
+    (1.9.0, the owner's crash reports of 2026-12-04)."""
+    from types import SimpleNamespace
+    if st is None or isinstance(st, SimpleNamespace):
+        return st
+    return SimpleNamespace(pack_max_density=float(getattr(st, 'pack_max_density', 0.0) or 0.0),
+                           layer_mm=float(getattr(st, 'layer_mm', 0.08) or 0.08))
+
+
 def layer_mm(st):
     v = float(getattr(st, 'layer_mm', 0.08) or 0.0) if st is not None else 0.08
     return v if v > 0 else 0.08

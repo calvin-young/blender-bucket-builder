@@ -50,7 +50,7 @@ def put_label(o, letter=3.0):
     top = [p.index for p in o.data.polygons if p.normal.z > 0.9]
     dp._prepare_slots(o)
     new = bpy.context.scene.decal_press_new
-    new.kind, new.mode, new.text = 'TEXT', 'LAYER', "888888"
+    new.kind, new.text = 'TEXT', "888888"
     return dp.new_decal(o, new, top, size_mode='HEIGHT', letter_height=letter)
 
 
