@@ -910,6 +910,10 @@ def apply_volume(st, name, size):
     st.volume_size = size
     st.printer = name
     st.lock_printer_name = False
+    p = props.prefs()
+    prof = next((x for x in p.profiles if x.name == name), None) if p is not None else None
+    if prof is not None and abs(st.layer_mm - prof.layer_mm) > 1e-9:
+        st.layer_mm = prof.layer_mm
 
 
 class BUCKETBUILDER_OT_profile_apply(Operator):
@@ -940,6 +944,7 @@ def _draw_printer(op, context, layout):
     layout.use_property_split = True
     layout.prop(op, "name")
     layout.prop(op, "size")
+    layout.prop(st, "layer_mm", text="Layer (mm)")
     layout.prop(st, "volume_align")
     layout.prop(st, "volume_offset", text="Offset (mm)")
 
@@ -981,6 +986,7 @@ class BUCKETBUILDER_OT_profile_add(Operator):
         item = p.profiles.add()
         item.name = name
         item.size = st.volume_size
+        item.layer_mm = st.layer_mm
         apply_volume(st, name, tuple(st.volume_size))
         _mark_prefs_dirty(context)
         self.report({'INFO'}, f"Saved printer profile '{name}'")
@@ -1026,6 +1032,7 @@ class BUCKETBUILDER_OT_profile_update(Operator):
         elif new_name and new_name != prof.name:
             prof.name = new_name
         prof.size = st.volume_size
+        prof.layer_mm = st.layer_mm
         apply_volume(st, prof.name, tuple(st.volume_size))
         _mark_prefs_dirty(context)
         self.report({'INFO'}, f"Updated '{prof.name}'")

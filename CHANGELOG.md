@@ -14,6 +14,11 @@ before 1.6.4 are in `AGENTS.md` ("Working notes: state") and the GitHub releases
   redraws 0.5 s after it stops moving or turning, never while the packer runs. Optional prefix. Needs
   Decal Press: *Get Decal Press* opens its releases page (the add-on still downloads nothing). Design,
   including serials: docs/proposals/dynamic-labels.md.
+* **Layer Density plot, the owner's notes** (#66): the right axis is the printer's layer number at the top
+  ("Layer #": height / layer thickness, 163 mm / 0.08 mm = 2038; Layer Thickness is a new field of the
+  printer, 0.08 mm by default), the picture fills the sidebar's width, and the legend reads Sparse Layers,
+  Nominal Layers, Dense Layers, Selected Layers, Mean Density, Target Density (10 %), Max Allowable
+  Density (20 %), with the percentages from the settings.
 * **Replace Part: Rename Copies** (off by default): the replaced copies take the replacement's name
   (part-A.001, part-A.002, ... in the order of their old names; the replacement keeps part-A).
 * **Replace Part...** (#67; Manual Packing, and Object > Link/Transfer Data): gives every copy of a part

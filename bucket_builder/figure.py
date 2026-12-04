@@ -51,7 +51,8 @@ def sizes():
     for name, scale in (('profile', SIDEBAR), ('profile_big', POPUP)):
         n = int(round(scale * 20 * ui)) - 2 * PREVIEW_PAD
         room = _room.get(name)
-        out[name] = max(96, min(n, room)) if room else n
+        # the sidebar's picture fills the panel's width (owner, 2026-12-04); the larger view keeps its size
+        out[name] = (max(96, room) if name == 'profile' else max(96, min(n, room))) if room else n
     return out
 
 
@@ -114,6 +115,11 @@ def targets(st):
     return out
 
 
+def layer_mm(st):
+    v = float(getattr(st, 'layer_mm', 0.08) or 0.0) if st is not None else 0.08
+    return v if v > 0 else 0.08
+
+
 def limit(st):
     lim = float(getattr(st, 'pack_max_density', 0.0) or 0.0) / 100.0 if st is not None else 0.0
     return lim if lim > 0 else None
@@ -128,7 +134,7 @@ def render(res, picked, st):
     out = {}
     for name, size in sizes().items():
         px = plot.profile_pixels(res, size=size, selected=picked, targets=tg, text=text_mask,
-                                 dense_target=dense)
+                                 dense_target=dense, layer_mm=layer_mm(st))
         if px is None:
             return None
         out[name] = px

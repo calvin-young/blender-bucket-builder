@@ -111,7 +111,7 @@ class BuildReport:
 
     def _draw(self, res):
         from . import figure
-        self.look = (figure.key(), tuple(figure.targets(self.settings)))
+        self.look = (figure.key(), tuple(figure.targets(self.settings)), figure.layer_mm(self.settings))
         self.pixels = figure.render(res, self.picked, self.settings)
 
     def restyle(self, st):
@@ -121,7 +121,7 @@ class BuildReport:
         if self.result is None or self.pixels is None:
             return False
         self.settings = st
-        if (figure.key(), tuple(figure.targets(st))) == self.look:
+        if (figure.key(), tuple(figure.targets(st)), figure.layer_mm(st)) == self.look:
             return False
         self._draw(self.result)
         return True

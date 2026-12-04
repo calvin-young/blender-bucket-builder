@@ -227,6 +227,10 @@ class BucketBuilderProfile(PropertyGroup):
         name="Build Volume", description="Usable build volume in millimeters",
         size=3, subtype='XYZ', min=1.0, soft_max=1000.0, precision=1, step=100,
         default=(380.0, 284.0, 380.0))
+    layer_mm: FloatProperty(
+        name="Layer Thickness", default=0.08, min=0.005, max=1.0, precision=3, step=1,
+        description="The printer's layer thickness in millimeters (HP MJF: 0.08), for the layer "
+                    "numbers of the Layer Density plot")
 
 
 class BucketBuilderIgnoredProblem(PropertyGroup):
@@ -274,6 +278,7 @@ class BucketBuilderBucket(PropertyGroup):
     volume_size: FloatVectorProperty(size=3, default=DEFAULT_PROFILES[0][1])
     volume_align: StringProperty(default='CORNER')
     volume_offset: FloatVectorProperty(size=3)
+    layer_mm: FloatProperty(default=0.08)
     # the eye in the list of buckets: its collection hidden in the view layer (the Outliner's eye)
     hide: BoolProperty(name="Hide in Viewport",
                        description="Hide or show this bucket's parts in the viewport. The active bucket is "
@@ -568,6 +573,10 @@ class BucketBuilderSettings(PropertyGroup):
     volume_offset: FloatVectorProperty(
         name="Offset", description="Extra shift of the build volume in millimeters",
         size=3, subtype='XYZ', precision=1, step=100, default=(0.0, 0.0, 0.0), update=_poke)
+    layer_mm: FloatProperty(
+        name="Layer Thickness", default=0.08, min=0.005, max=1.0, precision=3, step=1,
+        description="The printer's layer thickness in millimeters (HP MJF: 0.08), for the layer "
+                    "numbers of the Layer Density plot")
 
     show_overlay: BoolProperty(
         name="Problem Overlay", description="Draw collision, clearance and out-of-volume regions",

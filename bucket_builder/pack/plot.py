@@ -216,10 +216,12 @@ def selected_share(rep, names):
     return None if out is None else out / (rep.area * rep.band)
 
 
-def profile_pixels(rep, size=256, selected=None, scale=2, targets=(), text=None, dense_target=None):
+def profile_pixels(rep, size=256, selected=None, scale=2, targets=(), text=None, dense_target=None,
+                   layer_mm=0.08):
     """(size, size, 4) float32, the first row at the bottom, or None if the report has no profile.
 
-    Height runs up the picture (mm on the left axis, the layer number on the right), density to the
+    Height runs up the picture (mm on the left axis, the printer's layer number on the right: height /
+    `layer_mm`, e.g. 163 mm / 0.08 mm = layer 2038), density to the
     right (percent); the x range takes in the peak layer and the targets. `selected`: names of parts
     whose layers are marked (a ring round the dot) and whose own share of each layer is drawn as a
     faint bar. `targets`: [(density, label)] drawn as dashed lines, labeled above the plot.
@@ -241,8 +243,8 @@ def profile_pixels(rep, size=256, selected=None, scale=2, targets=(), text=None,
     row = text('0').shape[0]                         # one line of text
     gap = max(2, row // 5)
     left_ticks = [text(_fmt(top))]                  # (0 is the corner, under the x axis's 0)
-    right_ticks = [text('%d' % used)]
-    title_l, title_r = np.rot90(text('Height (mm)')), np.rot90(text('Layer'))
+    right_ticks = [text('%d' % round(top / layer_mm) if layer_mm > 0 else '%d' % used)]
+    title_l, title_r = np.rot90(text('Height (mm)')), np.rot90(text('Layer #'))
     x0 = 1 + title_l.shape[1] + gap + max(m.shape[1] for m in left_ticks) + gap
     w = size - x0 - (gap + max(m.shape[1] for m in right_ticks) + gap + title_r.shape[1] + 1)
     y0 = 2 * row + gap                               # tick numbers and the title under the plot

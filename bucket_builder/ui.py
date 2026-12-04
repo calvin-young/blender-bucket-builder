@@ -557,18 +557,19 @@ def draw_density_figure(layout, res, scale, st):
     width = region_width / ui - figure.SIDEBAR_SPARE
     if name == 'profile_big':
         width = 300
-    grid = layout.grid_flow(row_major=True, columns=max(2, min(5, int(width // 74))), even_columns=True,
+    # (the owner's wording, 2026-12-04)
+    grid = layout.grid_flow(row_major=True, columns=max(1, min(3, int(width // 120))), even_columns=True,
                             even_rows=False, align=True)
-    for icon, text in (('lg_layer', "Layers"), ('lg_dense', "Dense"), ('lg_sparse', "Sparse"),
-                       ('lg_mean', "Mean"), ('lg_pick', "Selected")):
+    for icon, text in (('lg_sparse', "Sparse Layers"), ('lg_layer', "Nominal Layers"), ('lg_dense', "Dense Layers"),
+                       ('lg_pick', "Selected Layers"), ('lg_mean', "Mean Density")):
         _legend_item(grid, icon, text)
-    grid = layout.grid_flow(row_major=True, columns=2 if width >= 290 else 1, even_columns=True,
+    grid = layout.grid_flow(row_major=True, columns=2 if width >= 380 else 1, even_columns=True,
                             even_rows=False, align=True)
     tg = figure.targets(st)
     if lim:
-        _legend_item(grid, 'lg_limit', "Max Density %s" % tg[0][1])
+        _legend_item(grid, 'lg_limit', "Target Density (%s)" % tg[0][1])
     if any(abs(v - multi.FEWEST_MAX_DENSITY) < 1e-6 for v, _ in tg):
-        _legend_item(grid, 'lg_fewest', "Fewest Buckets %g %%" % round(multi.FEWEST_MAX_DENSITY * 100.0, 1))
+        _legend_item(grid, 'lg_fewest', "Max Allowable Density (%g %%)" % round(multi.FEWEST_MAX_DENSITY * 100.0, 1))
     if stats is None:
         return
     col = layout.column(align=True)
@@ -576,7 +577,7 @@ def draw_density_figure(layout, res, scale, st):
     dense, rule = plot.dense_rule(res, lim)
     m, s, k = stats['mean'] * 100.0, stats['std'] * 100.0, plot.OUTLIER
     if rule == 'target':
-        lines = ["Dense: over the %g %% target (Max Density)." % round(lim * 100.0, 1)]
+        lines = ["Dense: over the %g %% Target Density." % round(lim * 100.0, 1)]
     elif rule == 'spread':
         lines = ["Dense: over mean + %gσ = %.1f + %g × %.1f = %.1f %%%s." % (
             k, m, k, s, dense * 100.0, (", as no layer is over the %g %% target" % round(lim * 100.0, 1)) if lim else "")]

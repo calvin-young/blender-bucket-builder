@@ -22,7 +22,7 @@ from bpy.types import Operator, UIList
 
 from . import monitor, props
 
-FIELDS = ('printer', 'printer_last', 'volume_size', 'volume_align', 'volume_offset')
+FIELDS = ('printer', 'printer_last', 'volume_size', 'volume_align', 'volume_offset', 'layer_mm')
 GAP_MIN_MM = 50.0        # between two buckets side by side (a quarter of the width, at least this)
 
 # Outline colors of buckets packed together (one job's overflow, one alternative of Compare Layouts),
