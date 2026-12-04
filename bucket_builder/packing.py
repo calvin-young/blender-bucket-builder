@@ -39,18 +39,15 @@ _MODE = {'FIXED': 'fixed', 'Z': 'z', 'FREE': 'free'}
 
 
 def _mesh_arrays(obj, depsgraph):
-    """Vertices (object space) and triangles of the evaluated mesh."""
-    ev = obj.evaluated_get(depsgraph)
-    me = ev.to_mesh()
-    try:
-        me.calc_loop_triangles()
-        v = np.empty(len(me.vertices) * 3, dtype=np.float32)
-        me.vertices.foreach_get('co', v)
-        t = np.empty(len(me.loop_triangles) * 3, dtype=np.int32)
-        me.loop_triangles.foreach_get('vertices', t)
-    finally:
-        ev.to_mesh_clear()
-    return v.reshape(-1, 3).astype(np.float64), t.reshape(-1, 3)
+    """Vertices (object space) and triangles of the evaluated mesh, read as the build check
+    reads them (monitor.read_mesh: straight from the attribute arrays, and no triangulation
+    for a mesh of triangles; 40 M triangles took 8 s on the main thread through
+    loop_triangles, now about a second)."""
+    got = monitor.read_mesh(obj.evaluated_get(depsgraph))
+    if got is None:
+        return np.zeros((0, 3)), np.zeros((0, 3), dtype=np.int32)
+    v, t = got
+    return v.astype(np.float64), t
 
 
 def effort_settings(effort, seconds, hours, minutes, overnight_hours=12.0):
