@@ -322,6 +322,21 @@ def _box_edges(lo, hi):
     return c[e].reshape(12, 2, 3)
 
 
+def _dashes(edges, size, n=110):
+    """Line segments (as LINES positions) for dashed box edges: dashes about 1/n of the box's
+    diagonal long, gaps as long, each edge starting and ending with a dash."""
+    dash = max(float(np.linalg.norm(size)) / n, 1e-9)
+    out = []
+    for a, b in edges.astype(np.float64):
+        length = float(np.linalg.norm(b - a))
+        k = max(1, int(round((length / dash + 1.0) / 2.0)))        # dashes on this edge
+        step = length / max(2 * k - 1, 1)
+        d = (b - a) / length if length > 0 else np.zeros(3)
+        for i in range(k):
+            out += [a + d * (2 * i * step), a + d * min((2 * i + 1) * step, length)]
+    return np.ascontiguousarray(out, dtype=np.float32)
+
+
 def _box_faces(lo, hi):
     c = np.array([[lo[0], lo[1], lo[2]], [hi[0], lo[1], lo[2]], [hi[0], hi[1], lo[2]],
                   [lo[0], hi[1], lo[2]], [lo[0], lo[1], hi[2]], [hi[0], lo[1], hi[2]],
@@ -337,7 +352,7 @@ def _build_group(mon, pairs, oobs, walls, vol, shaders, hidden, staged=()):
     left alone."""
     w = mon.world
     g = _Group()
-    tri_parts = {'collide': [], 'clear': [], 'wall': [], 'outside': []}   # (the margin under the outside)
+    tri_parts = {'collide': [], 'clear': [], 'wall': [], 'outside': [], 'touch': []}   # (the margin under the outside)
     clip_parts = {'collide': [], 'clear': []}
     # lines: 'collide' the curves along which parts cut through each other,
     # 'clear' the closest points of parts that are too close, 'inside' the
@@ -372,7 +387,8 @@ def _build_group(mon, pairs, oobs, walls, vol, shaders, hidden, staged=()):
     for slot, r in oobs:
         shown = slot not in hidden
         if r.tris is not None and len(r.tris) and vol is not None and shown:
-            tri_parts['outside'].append((r.tris, zero))
+            # a part touching a wall: its surface next to the wall (nothing is past it)
+            tri_parts['touch' if getattr(r, 'touch', None) is not None else 'outside'].append((r.tris, zero))
         margin = getattr(r, 'margin', None)
         if margin is not None and inner is not None and shown:
             tri_parts['wall'].append((margin, zero))
@@ -724,6 +740,8 @@ def _volume_batches(mon, st, shaders):
                 shaders['line'], 'LINES',
                 {"pos": np.ascontiguousarray(_box_edges(margin[0], margin[1]).reshape(24, 3))})
             entry['inner_walls'] = _wall_batches(margin[0], margin[1], shaders)
+            entry['inner_dashed'] = batch_for_shader(
+                shaders['line'], 'LINES', {"pos": _dashes(_box_edges(margin[0], margin[1]), hi - lo)})
         cache[mon.scene_uid] = entry
     return entry
 
@@ -747,7 +765,12 @@ def _draw_volume(mon, st, p, shaders, viewport, ui, col_v, col_o, col_w, only=No
         flat.uniform_float("color", (col_v[0], col_v[1], col_v[2], 0.05 * fill))
         v['floor'].draw(flat)
     # (no see-through pass: the bounds sit behind the parts, never seen through them; #28)
-    _draw_lines(shaders, v['edges'], (col_v[0], col_v[1], col_v[2], 0.9), 1.6 * ui, viewport, xray=False,
+    # with Wall Gap on, the inner volume is the line to watch and the outline turns faint (the owner,
+    # 2026-12-04); the style is a preference so he can compare
+    style = getattr(p, 'wall_gap_line', 'DASHED') if p else 'DASHED'
+    gap_on = v['inner'] is not None and style != 'THIN'
+    outer = (getattr(p, 'volume_outline_gap', 0.2) if p else 0.2) if gap_on else 0.9
+    _draw_lines(shaders, v['edges'], (col_v[0], col_v[1], col_v[2], outer), 1.6 * ui, viewport, xray=False,
                bias=bias)
     if any(out):
         if fill > 0.0:
@@ -764,8 +787,12 @@ def _draw_volume(mon, st, p, shaders, viewport, ui, col_v, col_o, col_w, only=No
                            bias=bias)
     if v['inner'] is not None:
         # the limit parts should stay inside of
-        _draw_lines(shaders, v['inner'], (col_v[0], col_v[1], col_v[2], 0.5), 1.0 * ui, viewport, xray=False,
-                    bias=bias)
+        if style == 'THIN':
+            _draw_lines(shaders, v['inner'], (col_v[0], col_v[1], col_v[2], 0.5), 1.0 * ui, viewport,
+                        xray=False, bias=bias)
+        else:
+            _draw_lines(shaders, v['inner_dashed'] if style == 'DASHED' else v['inner'],
+                        (col_v[0], col_v[1], col_v[2], 0.9), 1.6 * ui, viewport, xray=False, bias=bias)
         for i, k in enumerate((0, 1, 3, 4)):          # the four side walls
             if near[i]:
                 edge = v['inner_walls'][k][0]
@@ -791,13 +818,15 @@ def _draw_dense(mon, st, shaders, viewport, ui):
     for i, (z0, z1) in enumerate(bands):
         v += [(x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0), (x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)]
         idx += [(a + 8 * i, b + 8 * i, c + 8 * i) for a, b, c in faces]
+    p = props.prefs()
+    c = tuple(p.color_dense) if p is not None else (1.0, 0.55, 0.1, 0.05)
     flat.bind()
-    flat.uniform_float("color", (1.0, 0.55, 0.1, 0.12))
+    flat.uniform_float("color", c)
     batch_for_shader(flat, 'TRIS', {"pos": v}, indices=idx).draw(flat)
     # the band the arrows are at, a little stronger (the others stay as they were)
     if len(bands) > 1:
         cur = min(getattr(st, 'dense_band', 0), len(bands) - 1)
-        flat.uniform_float("color", (1.0, 0.55, 0.1, 0.14))
+        flat.uniform_float("color", (c[0], c[1], c[2], min(1.0, c[3] * 1.4)))
         batch_for_shader(flat, 'TRIS', {"pos": v[8 * cur:8 * cur + 8]},
                          indices=[(a, b, c) for a, b, c in faces]).draw(flat)
 
@@ -964,6 +993,10 @@ def draw_scene(mon, st, p, persp_matrix, window_matrix, view_distance, viewport,
                     # only what lies beyond the walls
                     _draw_tris(shaders, b, col_o, STYLE_BACK, spacing, 0.16,
                                persp_matrix, bias, xray, srgb, w.volume, True)
+                b = g.tri.get('touch')
+                if b is not None and w.volume is not None:
+                    _draw_tris(shaders, b, col_o, STYLE_BACK, spacing, 0.16,
+                               persp_matrix, bias, xray, srgb, w.touch_box(), True)
                 b = g.tri.get('collide')
                 if b is not None:
                     _draw_tris(shaders, b, col_c, STYLE_BACK, spacing, 0.16,
@@ -1411,8 +1444,21 @@ def _draw_prims(shaders, prims, srgb):
     """Draw strokes and circles (see ``_quads``) with smooth edges."""
     if not prims:
         return
-    sh = shaders['sdf']
     gpu.state.blend_set('ALPHA')
+    polys = [q for q in prims if q[0] == 'POLY']
+    if polys:                                   # filled shapes (the warning badge's backdrop)
+        flat = shaders['flat']
+        flat.bind()
+        for _tag, (ox, oy), pts, color in polys:
+            fan = []
+            for a, b in zip(pts, pts[1:] + pts[:1]):
+                fan += [(ox, oy), a, b]
+            flat.uniform_float("color", color)
+            batch_for_shader(flat, 'TRIS', {"pos": np.ascontiguousarray(fan, dtype=np.float32)}).draw(flat)
+        prims = [q for q in prims if q[0] != 'POLY']
+        if not prims:
+            return
+    sh = shaders['sdf']
     if sh is not None:
         sh.bind()
         sh.uniform_float("u_mvp", gpu.matrix.get_projection_matrix() @ gpu.matrix.get_model_view_matrix())
@@ -1460,6 +1506,17 @@ def _badge_prims(state, cx, cy, r, color):
             line(pts, 2.0 * hw)
         return prims
     if state in ('WARN', 'STAGED'):
+        # the backdrop is a triangle too (the owner, 2026-12-04): one filled rounded triangle
+        # (strokes would overlap and darken where they cross)
+        bd, rho = 0.95 * r, 0.32 * r
+        c0x, c0y = cx, cy - 0.06 * r
+        pts = []
+        for k in range(3):
+            t0 = math.pi / 2 + k * 2.0 * math.pi / 3.0
+            vx, vy = c0x + bd * math.cos(t0), c0y + bd * math.sin(t0)
+            for t in np.linspace(t0 - math.pi / 3.0, t0 + math.pi / 3.0, 7):
+                pts.append((vx + rho * math.cos(t), vy + rho * math.sin(t)))
+        prims[0] = ('POLY', (c0x, c0y), pts, (0.0, 0.0, 0.0, 0.55))
         # corners on a circle a little smaller than the ring of the other
         # states, and lowered so that the triangle looks centered
         q = 0.98 * r

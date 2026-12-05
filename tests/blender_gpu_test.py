@@ -365,6 +365,22 @@ def main():
     st.use_wall_clearance = False
     bpy.data.objects['Cone'].location.x = 60.0
 
+    # a part touching a wall (within the 0.001 mm inside margin): nothing is past the wall, but the
+    # part and the wall are painted, as other problems are (the owner, 2026-12-04: nothing showed)
+    head = bpy.data.objects['Head']
+    ev = head.evaluated_get(bpy.context.evaluated_depsgraph_get())     # (with its bevel)
+    tip = max((head.matrix_world @ v.co for v in ev.data.vertices), key=lambda c: c.x)
+    hx = tip.x
+    head.location.x += 380.0 - 0.0003 - hx
+    bpy.context.view_layer.update()
+    mon = settle()
+    assert mon.status()['touching'] == 1, mon.status()
+    assert mon.walls()[0][3], mon.walls()
+    render(mon, st, 'touching', (520, -330, 330), (180, 130, 60))
+    tm = colors(around((380.0, tip.y + head.location.x * 0, tip.z), 15))[2]
+    assert tm > 8, f'a part touching the wall is not painted ({tm} magenta px)'
+    head.location = (300, 200, 60)
+
     # a clean build: the badge must turn green
     bpy.data.objects['Pin'].location.z = 115
     bpy.context.view_layer.update()

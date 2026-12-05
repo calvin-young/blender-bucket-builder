@@ -431,10 +431,13 @@ class BUCKETBUILDER_PT_volume(_Base, Panel):
         # the two checkboxes are under the switch above: off there is off
         body = layout.column()
         body.active = st.monitor_volume
+        # (the owner's order, 2026-12-04: check, show, snap, wall gap)
         col = body.column(align=True)
-        col.prop(st, "show_volume")
         col.prop(st, "use_volume")
-        col.prop(st, "snap_to_volume")          # (also in Manual Packing: the owner, 2026-11-23)
+        col.prop(st, "show_volume")
+        sub = col.column(align=True)
+        sub.active = st.show_volume
+        sub.prop(st, "snap_to_volume")          # (also in Manual Packing: the owner, 2026-11-23)
         col = body.column()
         col.active = st.use_volume
         _limit(col, st, "use_wall_clearance", "wall_clearance_mm")
@@ -496,10 +499,7 @@ class BUCKETBUILDER_PT_report(_Base, Panel):
             layout.label(text="Reading the build...", icon='TIME')
             return
         col = layout.column(align=True)
-        for key, value, tone in report.rows(res):
-            row = col.row()
-            row.label(text=key)
-            row.label(text=value, **({'icon': 'ERROR'} if tone == 'warn' else {}))
+        draw_report_rows(col, report.rows(res), _panel_width(context))
         n_in = getattr(mon, 'hidden_inside', 0)
         if n_in:
             row = col.row()
@@ -519,6 +519,31 @@ class BUCKETBUILDER_PT_report(_Base, Panel):
             row.label(text="Layer Density", icon='GRAPH')
             row.operator("bucketbuilder.density_view", text="", icon='FULLSCREEN_ENTER', emboss=False)
             draw_density_figure(box, res, figure.SIDEBAR, st)
+
+
+def _panel_width(context, fallback=280):
+    """The sidebar's width in interface pixels (at scale 1)."""
+    ui = context.preferences.system.ui_scale or 1.0
+    try:
+        return context.region.width / ui
+    except Exception:                                   # noqa: BLE001
+        return fallback
+
+
+def draw_report_rows(col, rows, width, factor=0.5):
+    """The Build Report's rows as two columns, names and values each wrapped onto as many lines as
+    they need (a label is cut off with "..." otherwise: the owner, 2026-12-04)."""
+    import textwrap
+    side = max(8, int((width - 40) * factor / 7.0))       # characters a column holds, about
+    for key, value, tone in rows:
+        split = col.split(factor=factor, align=True)
+        left, right = split.column(align=True), split.column(align=True)
+        keys = textwrap.wrap(key, side) or ['']
+        vals = textwrap.wrap(value, max(6, side - (3 if tone == 'warn' else 0))) or ['']
+        for i in range(max(len(keys), len(vals))):
+            left.label(text=keys[i] if i < len(keys) else '')
+            kw = {'icon': 'ERROR'} if tone == 'warn' and i == 0 else ({'icon': 'BLANK1'} if tone == 'warn' else {})
+            right.label(text=vals[i] if i < len(vals) else '', **kw)
 
 
 def _legend_item(layout, icon, text):
@@ -556,9 +581,9 @@ def draw_density_figure(layout, res, scale, st):
     # a legend of markers like the plot's own, as many to a row as fit, then the targets
     width = region_width / ui - figure.SIDEBAR_SPARE
     if name == 'profile_big':
-        width = 300
+        width = 560
     # (the owner's wording, 2026-12-04)
-    grid = layout.grid_flow(row_major=True, columns=max(1, min(3, int(width // 120))), even_columns=True,
+    grid = layout.grid_flow(row_major=True, columns=max(1, min(2, int(width // 120))), even_columns=True,
                             even_rows=False, align=True)
     for icon, text in (('lg_sparse', "Sparse Layers"), ('lg_layer', "Nominal Layers"), ('lg_dense', "Dense Layers"),
                        ('lg_pick', "Selected Layers"), ('lg_mean', "Mean Density")):
@@ -577,7 +602,7 @@ def draw_density_figure(layout, res, scale, st):
     dense, rule = plot.dense_rule(res, lim)
     m, s, k = stats['mean'] * 100.0, stats['std'] * 100.0, plot.OUTLIER
     if rule == 'target':
-        lines = ["Dense: over the %g %% Target Density." % round(lim * 100.0, 1)]
+        lines = []                          # (the legend's Target Density says it; the owner, 2026-12-04)
     elif rule == 'spread':
         lines = ["Dense: over mean + %gσ = %.1f + %g × %.1f = %.1f %%%s." % (
             k, m, k, s, dense * 100.0, (", as no layer is over the %g %% target" % round(lim * 100.0, 1)) if lim else "")]
@@ -799,6 +824,8 @@ class BUCKETBUILDER_PT_display(_Base, Panel):
             sub2.active = p.use_xray
             sub2.prop(p, "xray", text="")
             col.prop(p, "volume_fill")
+            col.prop(p, "wall_gap_line")
+            col.prop(p, "volume_outline_gap")
             col.prop(p, "badge_scale")
         header, sub = layout.panel("bucketbuilder_display_colors", default_closed=True)
         header.label(text="Colors")
@@ -809,6 +836,7 @@ class BUCKETBUILDER_PT_display(_Base, Panel):
             col.prop(p, "color_outside", text="Outside")
             col.prop(p, "color_quality", text="Print Quality")
             col.prop(p, "color_volume", text="Build Volume")
+            col.prop(p, "color_dense", text="Dense Layers")
             _part_colors(context, sub)
 
 

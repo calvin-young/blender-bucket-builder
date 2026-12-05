@@ -57,6 +57,10 @@ class FakeLayout:
     def box(self):
         return FakeLayout()
 
+    def split(self, **kw):
+        assert set(kw) <= {'factor', 'align'}, kw
+        return FakeLayout()
+
     def panel(self, idname, **kw):
         # a collapsible section inside a panel: (its header, its body);
         # here the body is always there, as if every section were open

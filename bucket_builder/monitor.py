@@ -910,6 +910,9 @@ class Monitor:
                             out[c] = True
                         if r.hi[c] > vhi[c] + e:
                             out[3 + c] = True
+                    touch = getattr(r, 'touch', None)
+                    if touch is not None:              # touching a wall: that wall is lit too
+                        out[touch[0]] = True
                 m = w.wall_margin - e
                 for slot, r in view.wall.items():
                     if only is not None and slot not in only:

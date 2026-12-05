@@ -1367,7 +1367,9 @@ class BUCKETBUILDER_OT_density_view(Operator):
     bl_label = "Layer Density"
 
     def invoke(self, context, event):
-        return context.window_manager.invoke_popup(self, width=520)
+        # (popups can't be resized in Blender: a large one, the plot left, the numbers right;
+        # the owner, 2026-12-04)
+        return context.window_manager.invoke_popup(self, width=980)
 
     def draw(self, context):
         from . import icons, report, ui
@@ -1379,13 +1381,10 @@ class BUCKETBUILDER_OT_density_view(Operator):
             layout.label(text="No density evaluated yet", icon='INFO')
             return
         layout.label(text="Layer Density", icon='GRAPH')
-        split = layout.split(factor=0.62)
+        split = layout.split(factor=0.6)
         ui.draw_density_figure(split.column(), res, ui.figure.POPUP, props.settings(context.scene))
         col = split.column(align=True)
-        for key, val, tone in report.rows(res):
-            row = col.row()
-            row.label(text=key)
-            row.label(text=val, **({'icon': 'ERROR'} if tone == 'warn' else {}))
+        ui.draw_report_rows(col, report.rows(res), 980 * 0.4, factor=0.5)
 
     def execute(self, context):
         return {'FINISHED'}

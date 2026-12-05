@@ -5,6 +5,14 @@ before 1.6.4 are in `AGENTS.md` ("Working notes: state") and the GitHub releases
 
 ## Unreleased
 
+* **Display, the owner's notes of 12-04:** the warning badge's backdrop is a triangle; a part touching a
+  wall is painted (its surface within 3 mm of the wall, and the wall); with Wall Gap on, the inner volume
+  is a dashed line as strong as the outline and the outline turns faint (Settings > Display > Style:
+  Wall Gap Line, Outline With Wall Gap); Build Volume checkboxes in the order Check, Show, Snap (grayed
+  while the volume is hidden), Wall Gap; dense layers shaded more lightly, their color and opacity under
+  Display > Colors; the Layer Density legend in at most two columns without the target sentence; the
+  larger view (expand icon) is much larger, plot left and numbers right; report rows wrap instead of
+  being cut off.
 * **Fixed: Blender could crash on Undo** (1.9.0, Windows) while the Build Report was on: it kept the
   scene's settings between steps, and undo frees them. It now keeps plain values. Labels no longer
   touch anything in the undo handler either; they catch up a moment later.

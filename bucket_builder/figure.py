@@ -14,7 +14,7 @@ import numpy as np
 from .pack import multi, plot
 
 SIDEBAR = 11.0      # template_icon scale in the sidebar
-POPUP = 15.0        # and in the larger view (bucketbuilder.density_view)
+POPUP = 28.0        # and in the larger view (bucketbuilder.density_view; 15 until 1.9.0)
 _masks = {}         # (text, pixel size) -> mask
 
 

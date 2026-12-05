@@ -165,8 +165,24 @@ def step_shot4():
     return 0.2
 
 
+def step_popup():
+    """The larger view (the expand icon): plot left, the numbers right."""
+    region = next(r for r in area().regions if r.type == 'WINDOW')
+    w = win()
+    x, y = region.x + region.width // 2, region.y + region.height // 2
+    w.event_simulate(type='MOUSEMOVE', value='NOTHING', x=x, y=y)
+    with bpy.context.temp_override(window=w, area=area(), region=region):
+        bpy.ops.bucketbuilder.density_view('INVOKE_DEFAULT')
+    return 1.5
+
+
+def step_shot5():
+    shot('gui_report_5_density_view')
+    return 0.2
+
+
 STEPS = [step_setup, step_enable, step_check, step_shot1, step_move, step_after_move, step_shot2,
-         step_dense, step_dense_on, step_shot3, step_shot4]
+         step_dense, step_dense_on, step_shot3, step_shot4, step_popup, step_shot5]
 
 
 def runner():

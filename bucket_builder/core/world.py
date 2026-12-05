@@ -75,6 +75,7 @@ def bounds_state(lo, hi, vlo, vhi, margin):
     outside = ((hi <= vlo + m_lo) | (lo >= vhi - margin)).any(axis=-1)
     return inside, outside
 
+TOUCH_BAND_MM = 3.0        # a part touching a wall: its surface this close to the wall is painted
 MAX_BATCH = 96
 OOB_TRI_CAP = 1500000   # triangles drawn per part outside the volume or in the margin
 LIVE_TARGET = 0.012       # seconds a live solve should take
@@ -354,6 +355,17 @@ class World:
         m = np.array([self.wall_margin, self.wall_margin, 0.0])
         mid = 0.5 * (lo + hi)
         return np.minimum(lo + m, mid), np.maximum(hi - m, mid)
+
+    def touch_box(self):
+        """The build volume shrunk by TOUCH_BAND_MM at the side walls and the top (a part touching a
+        wall is painted where it lies outside this box), or None."""
+        if self.volume is None:
+            return None
+        lo, hi = self.volume
+        band = TOUCH_BAND_MM / INSIDE_MARGIN * self.inside_margin
+        mid = 0.5 * (lo + hi)
+        return (np.minimum(lo + np.array([band, band, -1e9]), mid),
+                np.maximum(hi - np.array([band, band, band]), mid))
 
     def invalidate_all(self):
         self._param_stamp += 1
@@ -1955,6 +1967,16 @@ class World:
                     r.band_only = b
                     r.serial = self._serial
                     r.margin = None
+                # a part touching a wall has nothing past it: paint what lies within the inside
+                # margin of the walls instead, so the viewport shows where it touches (the owner,
+                # 2026-12-04: "needs a nudge" but nothing was painted)
+                touching = [s for s in partial if self.oob[s].touch is not None]
+                if touching:
+                    tlo, thi = self.touch_box()
+                    tl, _b = narrow.oob_solve(self, np.array(touching, dtype=np.int64),
+                                              np.maximum(tlo, vlo), thi, OOB_TRI_CAP)
+                    for slot, t in zip(touching, tl):
+                        self.oob[slot].tris = t
                 if inner is not None:
                     tris, _band = narrow.oob_solve(self, np.array(partial, dtype=np.int64),
                                                    inner[0], inner[1], OOB_TRI_CAP)

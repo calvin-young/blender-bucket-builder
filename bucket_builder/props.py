@@ -786,6 +786,21 @@ class BucketBuilderPreferences(AddonPreferences):
         name="Volume Fill", description="How strongly the faces of the build volume are tinted "
         "(0 draws the edges only)",
         default=0.25, min=0.0, max=1.0, subtype='FACTOR', update=_poke_redraw)
+    wall_gap_line: EnumProperty(
+        name="Wall Gap Line", description="How the inner volume (the build volume less the wall gap) "
+        "is drawn while Wall Gap is on",
+        items=(('DASHED', "Dashed", "A dashed line as strong as the bucket's outline"),
+               ('SOLID', "Solid", "A solid line as strong as the bucket's outline"),
+               ('THIN', "Thin", "A thin, faint line (as before 1.9.1)")),
+        default='DASHED', update=_poke_redraw)
+    volume_outline_gap: FloatProperty(
+        name="Outline With Wall Gap", description="Opacity of the build volume's outline while Wall Gap "
+        "is on (the inner volume is then the line to watch)",
+        default=0.2, min=0.0, max=1.0, subtype='FACTOR', update=_poke_redraw)
+    color_dense: FloatVectorProperty(
+        name="Dense Layers", description="Color and opacity of the dense layers shaded across the volume",
+        subtype='COLOR_GAMMA', size=4, min=0.0, max=1.0,
+        default=(1.0, 0.55, 0.1, 0.05), update=_poke_redraw)
     badge_scale: FloatProperty(
         name="Badge Size", description="Size of the pass / fail badge in the viewport",
         default=1.0, min=0.5, max=3.0, subtype='FACTOR', update=_poke_redraw)
