@@ -3,7 +3,7 @@
 Versions are tagged `vX.Y.Z` on GitHub, each with a pre-release and its zip. Notes on versions
 before 1.6.4 are in `AGENTS.md` ("Working notes: state") and the GitHub releases.
 
-## Unreleased
+## 1.9.1 (2026-12-04)
 
 * **Display, the owner's notes of 12-04:** the warning badge's backdrop is a triangle; a part touching a
   wall is painted (its surface within 3 mm of the wall, and the wall); with Wall Gap on, the inner volume
