@@ -173,6 +173,16 @@ maintainer's own agent commits and pushes to `main` directly (his choice).
 Everything, the packer included, is developed on `main` since 1.5.0
 (2026-10-21); the `autopack` branch was merged and retired.
 
+**Builds: run the journeys first.** `tests/journeys.sh` runs every user-journey window test
+(`tests/journeys/*.py`: what a user does through the interface, with simulated clicks and keys, undo and
+redo included) in a fresh profile with this checkout and the newest Decal Press release (downloaded with
+`gh`; `DP_ZIP=` for another), on Xvfb, or on the desktop's GPU with `REAL_DISPLAY=1`. Every journey must
+pass before a build; logs and screenshots in `/tmp/bb-journeys`. Journeys so far: `pack_copies` (9 linked
+copies of a socket-like stand-in, Pack From Scratch with Snap to Build Volume on, two buckets, box
+selection and snap target, undo/redo; about 2.5 minutes) and `labels` (Add Label with a click on a fresh
+Suzanne, Solid view with Texture color, from behind, a move, undo/redo). Add a journey for every bug the
+owner finds in the interface, reproduce it there first, then fix it.
+
 **Versions and tags:** every build handed to the owner gets a new version in
 `bucket_builder/blender_manifest.toml` and an annotated tag `vX.Y.Z` on that
 commit, pushed with it. That way a version number names exactly one state of
