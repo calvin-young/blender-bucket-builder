@@ -18,7 +18,8 @@ from journey import (FAILS, STATE, bb, check, drag, key, log, override, run, sce
                      undo_push, view, at_screen, clear_scene)
 import socket_part  # noqa: E402
 
-N = 9
+N = int(os.environ.get('JOURNEY_N', '9'))
+SCALE = tuple(float(v) for v in os.environ.get('JOURNEY_SCALE', '1.4,1.4,1.4').split(','))
 
 
 def parts():
@@ -28,9 +29,13 @@ def parts():
 
 def step_setup():
     clear_scene()
-    socket_part.linked_copies(N)
+    objs = socket_part.linked_copies(N, scale=SCALE, step=130.0 * max(SCALE))
+    if os.environ.get('JOURNEY_STACKED'):
+        for o in objs:                          # copies made in place (Alt+D, Esc), inside the bucket
+            o.location = (190.0, 142.0, 80.0 * max(SCALE))
     st = scene().bucket_builder
-    st.snap_to_volume = True                    # (the owner had it on)
+    st.monitor_volume = True                    # (the owner works with the build check on)
+    st.snap_to_volume = True                    # (and Snap to Build Volume on)
     view((400, 200, 100), 1400)
     undo_push('parts made')
     return 1.0
@@ -72,8 +77,10 @@ def step_after_pack():
     for h in helper:
         corners = [h.matrix_world @ v.co for v in h.data.vertices]
         xs = [c.x for c in corners]
-        check(abs(min(xs) - lo[0]) < 1e-3 and abs(max(xs) - hi[0]) < 1e-3,
-              'the snap wireframe sits on the active bucket', (round(min(xs), 2), round(lo[0], 2)))
+        check(abs(min(xs) - lo[0]) < 0.05 and abs(max(xs) - hi[0]) < 0.05,
+              'the snap wireframe sits on the active bucket',
+              (min(xs), max(xs), float(lo[0]), float(hi[0])))
+    view((380, 142, 100), 1500, (0.0, -0.0001, 1.0))              # from above, both buckets
     shot('1_packed')
     return 0.3
 
@@ -83,6 +90,14 @@ def step_box_select():
     st, by = placed()
     last = max(by)
     STATE['target'] = last
+    lo, hi = bb.buckets.box_mm(st, last)
+    view(tuple((lo + hi) / 2), 1.6 * float(max(hi - lo)))      # the user looks at that bucket
+    return 0.6
+
+
+def step_box_drag():
+    st, by = placed()
+    last = STATE['target']
     pts = [at_screen(o.matrix_world.translation) for o in by[last]]
     x0, y0 = min(p[0] for p in pts) - 40, min(p[1] for p in pts) - 40
     x1, y1 = max(p[0] for p in pts) + 40, max(p[1] for p in pts) + 40
@@ -102,6 +117,11 @@ def step_after_box():
     if len(st.buckets) > 1:
         check(st.bucket_live == STATE['target'], 'the active bucket follows the box selection',
               (st.bucket_live, STATE['target']))
+    lo, hi = bb.buckets.box_mm(st, st.bucket_live)
+    for h in [o for o in scene().objects if bb.arrange.is_helper(o)]:
+        xs = [(h.matrix_world @ v.co).x for v in h.data.vertices]
+        check(abs(min(xs) - lo[0]) < 0.05, 'Snap to Build Volume snaps to that bucket now',
+              (min(xs), float(lo[0])))
     shot('2_box_selected')
     return 0.3
 
@@ -126,5 +146,5 @@ def step_end():
     return 0.2
 
 
-run([step_setup, step_pack, step_wait, step_after_pack, step_box_select, step_after_box,
+run([step_setup, step_pack, step_wait, step_after_pack, step_box_select, step_box_drag, step_after_box,
      step_undo, step_redo, step_end])

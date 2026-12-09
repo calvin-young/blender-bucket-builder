@@ -313,6 +313,67 @@ def follow_active(scene=None, view_layer=None):
         activate(scene, i)
 
 
+def follow_selection(scene=None, view_layer=None):
+    """The selection decides the active bucket when the active object doesn't: when the active
+    object isn't among the selected parts (a box selection keeps the old active object) and every
+    selected part is in one bucket, that bucket becomes the active one (the owner, 2026-12-07:
+    box-selected parts of bucket 2 could only snap to bucket 1). DECISIONS "Several buckets"."""
+    try:
+        scene = scene or bpy.context.scene
+        view_layer = view_layer or bpy.context.view_layer
+    except Exception:                                   # noqa: BLE001
+        return
+    st = props.settings(scene)
+    if not several(st) or view_layer is None:
+        return
+    from .arrange import is_helper
+    sel = [o for o in view_layer.objects.selected if o.type == 'MESH' and not is_helper(o)]
+    if not sel:
+        return
+    act = view_layer.objects.active
+    if act is not None and act in sel:
+        return follow_active(scene, view_layer)
+    found = {bucket_of(scene, o) for o in sel}
+    if len(found) == 1:
+        i = found.pop()
+        if i is not None and i != st.bucket_live:
+            activate(scene, i)
+
+
+_seen_selection = [None]
+
+
+def _selection_key(view_layer):
+    try:
+        return hash(tuple(sorted(o.session_uid for o in view_layer.objects.selected)))
+    except Exception:                                   # noqa: BLE001
+        return None
+
+
+def _follow_later():
+    try:
+        follow_selection()
+    except Exception as ex:                             # noqa: BLE001
+        print("Bucket Builder: bucket switch:", ex)
+    return None
+
+
+@bpy.app.handlers.persistent
+def _on_depsgraph(scene, depsgraph):
+    """A selection change (a box, a click on empty space, Select All): let the active bucket follow,
+    from a timer, never from inside the handler."""
+    try:
+        if not several(props.settings(scene)):
+            return
+        key = _selection_key(depsgraph.view_layer)
+    except Exception:                                   # noqa: BLE001
+        return
+    if key != _seen_selection[0]:
+        _seen_selection[0] = key
+        if not bpy.app.timers.is_registered(_follow_later):
+            bpy.app.timers.register(_follow_later, first_interval=0.05)
+
+
 def renamed(bucket):
     """A bucket's name is its collection's."""
     c = bucket.collection
@@ -651,11 +712,16 @@ def register():
         bpy.utils.register_class(cls)
     subscribe()
     bpy.app.handlers.load_post.append(_on_load_post)
+    bpy.app.handlers.depsgraph_update_post.append(_on_depsgraph)
 
 
 def unregister():
     if _on_load_post in bpy.app.handlers.load_post:
         bpy.app.handlers.load_post.remove(_on_load_post)
+    if _on_depsgraph in bpy.app.handlers.depsgraph_update_post:
+        bpy.app.handlers.depsgraph_update_post.remove(_on_depsgraph)
+    if bpy.app.timers.is_registered(_follow_later):
+        bpy.app.timers.unregister(_follow_later)
     bpy.msgbus.clear_by_owner(_OWNER)
     for cls in reversed(CLASSES):
         bpy.utils.unregister_class(cls)

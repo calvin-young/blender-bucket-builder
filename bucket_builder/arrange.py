@@ -527,6 +527,7 @@ def _sync_snap(scene, context):
         me.from_pydata(pts, _EDGES, [])
         obj = bpy.data.objects.new(HELPER_NAME, me)
         obj[HELPER_KEY] = True
+        obj.bucket_builder_ignore = True     # (no part: never packed, checked or exported)
         obj.display_type = 'WIRE'
         obj.hide_render = True
         obj.hide_select = True

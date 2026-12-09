@@ -132,12 +132,15 @@ def candidates(context, selected_only, obstacles=False):
     build volume stays where it is too (the selection is packed around the
     build that is there; parts parked beside the volume do not count)."""
     from . import buckets
+    from .arrange import is_helper          # (the snap wireframe is no part: 1.9.1 packed it, "0 of 10")
     # (several buckets: the active one's parts only)
     objs = buckets.members(context.scene, [o for o in (context.selected_objects if selected_only else context.scene.objects)
-                                           if o.type == 'MESH' and not o.bucket_builder_ignore and o.visible_get()])
+                                           if o.type == 'MESH' and not o.bucket_builder_ignore and o.visible_get()
+                                           and not is_helper(o)])
     move = [o for o in objs if not o.bucket_builder_pack_lock]
     locked = buckets.members(context.scene, [o for o in context.scene.objects
-                                             if o.type == 'MESH' and o.bucket_builder_pack_lock and not o.bucket_builder_ignore])
+                                             if o.type == 'MESH' and o.bucket_builder_pack_lock and not o.bucket_builder_ignore
+                                             and not is_helper(o)])
     if obstacles and selected_only:
         scene = context.scene
         k = mm_per_unit(scene, move or locked)
