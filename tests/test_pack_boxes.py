@@ -144,6 +144,21 @@ def main():
                   'Turn Step %g: the box pass turns only by its multiples (%s)'
                   % (step, sorted({round(a, 1) for a in angs if a is not None})))
 
+    # three tapered bowls in a row, turned alternately up and down, need 160.1 mm of row exactly;
+    # the 0.5 mm section cells needed 162.5 mm and left the third to the search (the owner's 6th
+    # socket, 2026-12-04): finer cells when not every copy fits
+    from pack import synthetic
+    bw = synthetic.ribbed_bowl()
+    for X in (161.0, 162.0):
+        sb = Settings(vlo=np.zeros(3), vhi=np.array([X, 61.0, 47.0]), gap=2.0, wall_gap=0.0)
+        got = boxpack.pack([Part('bowl', bw, 3, 'free')], [(0, c) for c in range(3)], sb.pack_lo, sb.pack_hi,
+                           2.0, 0.0, allow_partial=True)
+        ok = got is not None and len(got['M']) == 3 and not got.get('partial')
+        if ok:
+            v = referee.check([('p', bw, M) for M in got['M'].values()], sb.vlo, sb.vhi, 2.0, 0.0)
+            ok = v.ok
+        check(ok, 'three tapered bowls up, down, up in a %g mm row, referee clean' % X)
+
 
 main()
 print()

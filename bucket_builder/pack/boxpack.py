@@ -129,7 +129,25 @@ def _rows(kind, n, lo, hi, gap, restricted, z_step=None):
     else:
         allowed = None
     hv = minbox.hull(kind.V)[0] if part.mode == 'free' else kind.V[::max(1, len(kind.V) // 5000)]
-    return sections.pack_rows(np.asarray(part.mesh.verts, float), base, kind.R, hv, n, lo, hi, gap, allowed)
+    got = sections.pack_rows(np.asarray(part.mesh.verts, float), base, kind.R, hv, n, lo, hi, gap, allowed)
+    # The section grids cost up to a cell of room per contact: three cups turned alternately up
+    # and down needed 162.5 mm of row at 0.5 mm cells against 160.1 mm exactly, so a copy that
+    # fits by hand was left to the search. When not every copy fits, finer cells (a few tenths of
+    # a second for a part this size), as long as a section stays under FINE_CELLS cells across.
+    size = float(np.ptp(kind.V, axis=0).max())
+    h = sections.H
+    while got is not None and got['partial'] and h / 2 >= max(FINE_MIN, size / FINE_CELLS):
+        stop.check()
+        h /= 2
+        finer = sections.pack_rows(np.asarray(part.mesh.verts, float), base, kind.R, hv, n, lo, hi, gap, allowed,
+                                   h=h)
+        if finer is not None and len(finer['M']) > len(got['M']):
+            got = finer
+    return got
+
+
+FINE_MIN = 0.125      # mm: the finest section cell tried
+FINE_CELLS = 800      # cells across a section at most, for the finer tries
 
 
 def _matrix(L, lo_box, corner):

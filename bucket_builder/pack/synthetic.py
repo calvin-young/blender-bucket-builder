@@ -165,6 +165,38 @@ def socket(name='socket'):
     return cup(40.0, 36.0, 140.0, 4.0, 64, name)
 
 
+def ribbed_bowl(R1=30.0, R0=18.0, H=45.0, t=4.0, floor=4.0, ribs=4, segs=64, name='ribbed bowl'):
+    """A tapered open bowl (rim radius R1 at the top, base R0) with ribs inside: copies nest
+    side by side when turned alternately up and down, never inside each other."""
+    ang = np.linspace(0, 2 * np.pi, segs, endpoint=False)
+    c, s = np.cos(ang), np.sin(ang)
+    ri0 = R0 - t + (R1 - R0) * floor / H
+    ri1 = R1 - t
+    v = np.concatenate([np.stack([R0 * c, R0 * s, np.zeros(segs)], 1), np.stack([R1 * c, R1 * s, np.full(segs, H)], 1),
+                        np.stack([ri1 * c, ri1 * s, np.full(segs, H)], 1),
+                        np.stack([ri0 * c, ri0 * s, np.full(segs, floor)], 1), [[0, 0, 0], [0, 0, floor]]])
+    cb, cf = 4 * segs, 4 * segs + 1
+    f = []
+    for i in range(segs):
+        j = (i + 1) % segs
+        ob, ot, it, ib = i, segs + i, 2 * segs + i, 3 * segs + i
+        ob2, ot2, it2, ib2 = j, segs + j, 2 * segs + j, 3 * segs + j
+        f += [[ob, ob2, ot2], [ob, ot2, ot], [ot, ot2, it2], [ot, it2, it],
+              [it, it2, ib2], [it, ib2, ib], [ib, ib2, cf], [ob2, ob, cb]]
+    V, F, n = [v], [np.array(f)], len(v)
+    rh = 0.75 * H - floor
+    for k in range(ribs):          # a slab from the wall inward, its outer end 1 mm into the wall at the floor
+        a = 2 * np.pi * k / ribs
+        u, w = np.array([np.cos(a), np.sin(a), 0.0]), np.array([-np.sin(a), np.cos(a), 0.0])
+        b = box(25.0, 3.0, rh)
+        P = b.verts[:, :1] * u + b.verts[:, 1:2] * w + (b.verts[:, 2:3] + floor + rh / 2) * np.array([0, 0, 1.0]) \
+            + u * (ri0 - 11.5)
+        V.append(P)
+        F.append(b.tris + n)
+        n += len(P)
+    return _mesh(np.concatenate(V), np.concatenate(F), name)
+
+
 def insole(name='insole'):
     """A flat elongated plate, 90 x 30 x 4 mm, rounded in plan."""
     pts = []

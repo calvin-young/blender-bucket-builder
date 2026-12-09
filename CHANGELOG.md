@@ -5,6 +5,11 @@ before 1.6.4 are in `AGENTS.md` ("Working notes: state") and the GitHub releases
 
 ## Unreleased
 
+* **The quick first layout fits one more of a tapered part** (the owner's 6th socket): copies turned
+  alternately up and down, side by side, were measured on 0.5 mm cells, which cost up to a cell per
+  contact; when not every copy fits, the box pass now tries 0.25 and 0.125 mm. Six synthetic ribbed
+  bowls in a 162 x 124 mm floor: 4 placed before (the search found no more), all 6 now, at once.
+  The synthetic buckets pack exactly as before.
 * **Fixed: labels showed through the part in Solid view** (their faces on the far side were drawn over
   the near side, so the part looked hollow around the label). Only faces turned toward you are drawn now,
   with a much smaller pull toward the viewer.
