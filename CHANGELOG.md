@@ -5,6 +5,9 @@ before 1.6.4 are in `AGENTS.md` ("Working notes: state") and the GitHub releases
 
 ## Unreleased
 
+* **Fixed: labels showed through the part in Solid view** (their faces on the far side were drawn over
+  the near side, so the part looked hollow around the label). Only faces turned toward you are drawn now,
+  with a much smaller pull toward the viewer.
 * **Fixed: Pack From Scratch packed nothing ("0 of 10 parts") with Snap to Build Volume on**, and left a
   ghost bucket outline: the snap wireframe was taken for a part, couldn't fit, and was moved beside the
   bucket. It is never packed now (nor checked or exported).

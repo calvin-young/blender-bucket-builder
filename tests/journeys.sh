@@ -6,7 +6,8 @@
 #
 # Screenshots and logs go to $OUT (default /tmp/bb-journeys). DP_ZIP=<zip> uses that Decal Press
 # instead of downloading the newest release with gh. Window runs share the desktop lock with the
-# other sessions (/tmp/bb-blender-gui.lock). Exit status: the number of journeys that failed.
+# other sessions (/tmp/bb-blender-gui.lock). REAL_DISPLAY=1 runs them on the desktop's display and GPU
+# instead of a virtual one. Exit status: the number of journeys that failed.
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(dirname "$HERE")
@@ -47,9 +48,15 @@ FAILED=0
 for J in "${LIST[@]}"; do
     J=${J%.py}
     START=$(date +%s)
-    flock /tmp/bb-blender-gui.lock env BLENDER_USER_RESOURCES="$WORK/res" BLENDER_USER_CONFIG="$WORK/cfg" \
-        SDL_VIDEO_FORCE_EGL=1 timeout 1500 bash "$HERE/gui_on_xvfb.sh" "$BLENDER" "$OUT" "journeys/$J.py" \
-        > "$OUT/$J.log" 2>&1
+    if [ -n "${REAL_DISPLAY:-}" ]; then      # on the desktop's own display and GPU (DISPLAY, WAYLAND_DISPLAY)
+        flock /tmp/bb-blender-gui.lock env BLENDER_USER_RESOURCES="$WORK/res" BLENDER_USER_CONFIG="$WORK/cfg" \
+            timeout 1500 "$BLENDER" --enable-event-simulate --python "$HERE/journeys/$J.py" -- "$OUT" \
+            > "$OUT/$J.log" 2>&1
+    else
+        flock /tmp/bb-blender-gui.lock env BLENDER_USER_RESOURCES="$WORK/res" BLENDER_USER_CONFIG="$WORK/cfg" \
+            SDL_VIDEO_FORCE_EGL=1 timeout 1500 bash "$HERE/gui_on_xvfb.sh" "$BLENDER" "$OUT" "journeys/$J.py" \
+            > "$OUT/$J.log" 2>&1
+    fi
     STATUS=$?
     RESULT=$(grep -E "^\[.*\] ${J^^} (OK|FAILED)" "$OUT/$J.log" | tail -1)
     if [ $STATUS -ne 0 ] || [ -z "$RESULT" ] || [[ "$RESULT" == *FAILED* ]]; then

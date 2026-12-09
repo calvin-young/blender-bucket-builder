@@ -460,7 +460,7 @@ def _label_shader():
             "void main() {"
             "  uvInterp = uv;"
             "  gl_Position = viewProjection * objectMatrix * vec4(pos, 1.0);"
-            "  gl_Position.z -= 0.00005 * gl_Position.w;"
+            "  gl_Position.z -= 0.000002 * gl_Position.w;"
             "}")
         info.fragment_source(
             "void main() {"
@@ -533,9 +533,13 @@ def _draw_solid():
         vp = context.region_data.perspective_matrix
     except Exception:                                  # noqa: BLE001
         return
+    # Only the faces turned toward the viewer, barely pulled toward it: the label's faces on the far
+    # side of a part were drawn through it (1.9.1: "looking into the shell"). The pull was 0.00005 of
+    # w, which at a 0.01 clip start and 300 mm away is about 200 mm.
     gpu.state.depth_test_set("LESS_EQUAL")
     gpu.state.depth_mask_set(False)
     gpu.state.blend_set("ALPHA")
+    gpu.state.face_culling_set("BACK")
     try:
         for obj in context.visible_objects:
             if obj.type != 'MESH' or obj.data is None:
@@ -547,6 +551,7 @@ def _draw_solid():
             batch = _mesh_batch(obj, lab, depsgraph)
             if batch is None:
                 continue
+            gpu.state.face_culling_set("FRONT" if obj.matrix_world.is_negative else "BACK")   # (mirrored)
             shader.bind()
             shader.uniform_float("viewProjection", vp)
             shader.uniform_float("objectMatrix", obj.matrix_world)
@@ -555,6 +560,7 @@ def _draw_solid():
     except Exception:                                  # noqa: BLE001  (never break the viewport)
         pass
     finally:
+        gpu.state.face_culling_set("NONE")
         gpu.state.blend_set("NONE")
         gpu.state.depth_test_set("NONE")
 
