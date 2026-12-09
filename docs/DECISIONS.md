@@ -681,6 +681,14 @@ page in the browser; once the add-ons are on the Blender extensions platform, de
 handled there. Details,
 measurements and open questions: [proposals/dynamic-labels.md](proposals/dynamic-labels.md).
 
+### The active bucket follows the selection (2026-12-08)
+
+A click makes the clicked part active, and its bucket follows (message bus on the active object). A box
+selection keeps the old active object, so the owner could only snap box-selected parts of bucket 2 to
+bucket 1. Rule (Claude's): when the active object is among the selected parts, it decides; otherwise,
+when every selected part is in one bucket, that bucket becomes active; a selection across buckets
+changes nothing. Checked from a timer after each selection change (`buckets.follow_selection`).
+
 ## Tried and abandoned
 
 **Hiding the snap wireframe**

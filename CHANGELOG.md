@@ -3,6 +3,13 @@
 Versions are tagged `vX.Y.Z` on GitHub, each with a pre-release and its zip. Notes on versions
 before 1.6.4 are in `AGENTS.md` ("Working notes: state") and the GitHub releases.
 
+## Unreleased
+
+* **Fixed: Pack From Scratch packed nothing ("0 of 10 parts") with Snap to Build Volume on**, and left a
+  ghost bucket outline: the snap wireframe was taken for a part, couldn't fit, and was moved beside the
+  bucket. It is never packed now (nor checked or exported).
+* **The active bucket follows a box selection:** when the active object isn't among the selected parts
+  and they are all in one bucket, that bucket becomes the active one (its snap target and settings).
 ## 1.9.1 (2026-12-04)
 
 * **Display, the owner's notes of 12-04:** the warning badge's backdrop is a triangle; a part touching a
