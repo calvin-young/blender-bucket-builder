@@ -114,9 +114,15 @@ def health_text(h, det):
         said.append('inside out')
     if h['open']:
         said.append('%d open edge%s' % (h['open'], 's' if h['open'] != 1 else ''))
-    bad = h['nonmanifold'] + h['flipped']
-    if bad:
-        said.append('%d non-manifold edge%s' % (bad, 's' if bad != 1 else ''))
+    # Named as the 3D Print Toolbox names them (the owner, 2026-12-10: "non-manifold" here, nothing
+    # there): edges of more than two faces are Non Manifold Edges; edges where two faces disagree about
+    # which side is out are its Bad Contiguous Edges (flipped normals), which this called non-manifold.
+    if h['nonmanifold']:
+        n = h['nonmanifold']
+        said.append('%d non-manifold edge%s' % (n, 's' if n != 1 else ''))
+    if h['flipped']:
+        n = h['flipped']
+        said.append('flipped normals at %d edge%s' % (n, 's' if n != 1 else ''))
     # (shells within a part, touching or overlapping, are not named, 2026-12-01: slicing fuses them
     # into one solid; see docs/DECISIONS.md)
     return ', '.join(said)
