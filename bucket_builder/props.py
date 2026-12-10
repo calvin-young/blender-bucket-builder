@@ -67,6 +67,32 @@ def volume_checked(st):
     return st.monitor_volume and st.use_volume
 
 
+SETTINGS_VERSION = 2      # 2: one clearance, one wall gap, the packer's time in minutes (1.9.4)
+
+
+def migrate_settings(scene):
+    """Settings stored by 1.9.3 and before under their old meaning. The checker and the packer had a
+    clearance and a wall gap each; the shared ones keep the checker's value when it was set, and
+    otherwise take the packer's when the packer was the one using it (the checker didn't check). The
+    packer's time was in seconds. Values left at their defaults take the new defaults (wall gap 2 mm).
+    Returns True if anything was changed."""
+    st = settings(scene)
+    if st is None or st.get('bb_settings_version', 0) >= SETTINGS_VERSION:
+        return False
+    old_gap, old_wall, old_time = st.get('pack_gap'), st.get('pack_wall_gap'), st.get('pack_time')
+    if old_gap is not None and not st.use_clearance and not st.is_property_set('clearance_mm'):
+        st.clearance_mm = float(old_gap)
+    if old_wall is not None and not st.use_wall_clearance and not st.is_property_set('wall_clearance_mm'):
+        st.wall_clearance_mm = float(old_wall)
+    if old_time is not None:
+        st.pack_minutes = float(old_time) / 60.0
+    for k in ('pack_gap', 'pack_wall_gap', 'pack_time'):
+        if k in st:
+            del st[k]
+    st['bb_settings_version'] = SETTINGS_VERSION
+    return True
+
+
 def migrate_scene(scene):
     """Bring the settings of a scene saved by version 1.0 or 1.1 up to date:
     there was one switch for everything then.  Returns True if anything was
@@ -348,14 +374,16 @@ class BucketBuilderSettings(PropertyGroup):
                ('Z', "About Z", "Turn parts about the vertical axis"),
                ('FREE', "Free", "Any of the 24 axis-aligned orientations of a part's principal axes")),
         description="How the packer may turn the parts (a part's own setting overrides this)")
+    # Since 1.9.4 the checker and the packer share one clearance and one wall gap (the owner,
+    # 2026-12-10): these two names stay for scripts and old files, and read and write the shared ones.
     pack_gap: FloatProperty(
-        name="Gap", default=3.0, min=0.0, soft_max=20.0, precision=2, step=50,
-        description="Distance the packer keeps between parts, in millimeters, when the checker does "
-                    "not check Clearance Between Parts (otherwise the packer uses that)")
+        name="Clearance Between Parts", min=0.0, soft_max=20.0, precision=2,
+        get=lambda self: self.clearance_mm, set=lambda self, v: setattr(self, 'clearance_mm', v),
+        description="The same setting as Clearance Between Parts (kept for scripts)")
     pack_wall_gap: FloatProperty(
-        name="Wall Gap", default=5.0, min=0.0, soft_max=30.0, precision=2, step=50,
-        description="Distance the packer keeps from the side walls of the build volume, in millimeters, when "
-                    "the checker does not check the wall clearance (otherwise the packer uses that)")
+        name="Wall Gap", min=0.0, soft_max=30.0, precision=2,
+        get=lambda self: self.wall_clearance_mm, set=lambda self, v: setattr(self, 'wall_clearance_mm', v),
+        description="The same setting as Wall Gap (kept for scripts)")
     pack_max_density: FloatProperty(
         name="Max Density", default=10.0, min=0.0, max=100.0, precision=1, subtype='NONE',
         description="Highest 3D density (part volume / build area x packed height) in percent; "
@@ -378,11 +406,16 @@ class BucketBuilderSettings(PropertyGroup):
                 "at most for the Overnight Limit: leave it running and take the best layout in the morning")),
         description="How hard the packer tries. It keeps the best layout found so far, so it can be "
                     "stopped at any time")
-    pack_time: FloatProperty(
-        name="Time", default=60.0, min=0.0, soft_max=600.0, precision=0, subtype='TIME_ABSOLUTE',
-        description="How long the packer looks for better layouts after its first one, in seconds "
+    pack_minutes: FloatProperty(
+        name="Time (min)", default=1.0, min=0.0, soft_max=30.0, precision=1, step=10,
+        description="How long the packer looks for better layouts after its first one, in minutes "
                     "(it stops sooner when the build cannot get lower). If parts are still left out, or "
                     "the build is near the top, it takes up to this long once more. 0: the first layout only")
+    # seconds, for scripts and the files of 1.9.3 and before (the owner typed 10 meaning minutes)
+    pack_time: FloatProperty(
+        name="Time (s)", min=0.0,
+        get=lambda self: self.pack_minutes * 60.0, set=lambda self, v: setattr(self, 'pack_minutes', v / 60.0),
+        description="Time in seconds (the same setting as Time in minutes)")
     pack_best_hours: FloatProperty(
         name="Time Limit", default=2.0, min=0.05, soft_max=48.0, precision=2,
         description="Effort Thorough: the longest the packer may run, in hours")
@@ -437,7 +470,8 @@ class BucketBuilderSettings(PropertyGroup):
         default=True, update=_poke)
     clearance_mm: FloatProperty(
         name="Clearance Between Parts",
-        description="Minimum gap between parts, in millimeters; closer pairs get a warning",
+        description="Minimum gap between parts, in millimeters: the packer keeps it, and the build check "
+                    "warns about closer pairs while Clearance Between Parts is ticked",
         default=5.0, min=0.0, soft_max=20.0, precision=2, step=50, update=_poke)
 
     clearance_aim_mm: FloatProperty(
@@ -542,8 +576,9 @@ class BucketBuilderSettings(PropertyGroup):
                     "bottom are not checked",
         default=False, update=_poke)
     wall_clearance_mm: FloatProperty(
-        name="Wall Gap", description="Distance parts should keep from the side walls, in millimeters",
-        default=5.0, min=0.0, soft_max=50.0, precision=2, step=50, update=_poke)
+        name="Wall Gap", description="Distance parts should keep from the side walls, in millimeters: "
+        "the packer keeps it, and the build check warns about parts closer when Wall Gap is ticked",
+        default=2.0, min=0.0, soft_max=50.0, precision=2, step=50, update=_poke)
     show_volume: BoolProperty(
         name="Show Build Volume", description="Draw the build volume in the viewport",
         default=True, update=_poke)
@@ -624,7 +659,7 @@ class BucketBuilderSettings(PropertyGroup):
         description="Draw the printer's layer lines on the parts where they will show as steps: only where "
                     "neighboring lines lie farther apart on the surface than Visible From (faces a few "
                     "degrees off flat). On steep faces the lines lie close and the steps don't show",
-        default=False, update=_poke_redraw)
+        default=True, update=_poke_redraw)
     stair_spacing_mm: FloatProperty(
         name="Visible From",
         description="Layer lines this far apart on the surface, or farther, show as steps and are drawn "

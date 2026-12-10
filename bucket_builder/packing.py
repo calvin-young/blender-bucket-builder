@@ -93,9 +93,7 @@ def pack_gaps(st):
     (the owner, 2026-11-19: 5 mm in the checker and 3 mm in the packer gave a
     'successful' pack full of clearance warnings); the packer's own values only
     when the checker does not check that distance."""
-    gap = st.clearance_mm if st.use_clearance else st.pack_gap
-    wall = st.wall_clearance_mm if st.use_wall_clearance else st.pack_wall_gap
-    return float(gap), float(wall)
+    return float(st.clearance_mm), float(st.wall_clearance_mm)     # (one setting each since 1.9.4)
 
 
 def mm_per_unit(scene, objects):
@@ -348,7 +346,7 @@ class BUCKETBUILDER_OT_pack(Operator):
                      h=st.pack_cell, z_step=st.pack_z_step,
                      max_density=(st.pack_max_density / 100.0) or None,
                      preset=st.pack_preset.lower(), **quality_settings(st.pack_quality, st.pack_keep_low),
-                     **effort_settings(st.pack_effort, st.pack_time, st.pack_best_hours, st.pack_stall_minutes,
+                     **effort_settings(st.pack_effort, st.pack_minutes * 60.0, st.pack_best_hours, st.pack_stall_minutes,
                                       st.pack_overnight_hours))
         if self.fix == 'NONE' and not st.pack_leave_room:
             # (the final Spread: parts take the room they have, within the packed height)

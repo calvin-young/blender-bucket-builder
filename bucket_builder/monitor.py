@@ -672,7 +672,12 @@ class Monitor:
         # a quiet note and a faint box, not the purple of a part that is partly out.
         v.staged = {slot: r for slot, r in v.oob.items() if _staged(r, w.volume)}
         if v.staged:
-            v.oob = {slot: r for slot, r in v.oob.items() if slot not in v.staged}
+            # and nothing else is checked on them: no collisions, clearances or wall gaps (the owner,
+            # 2026-12-10; mesh health and print quality go by `staged_names`)
+            st = v.staged
+            v.oob = {slot: r for slot, r in v.oob.items() if slot not in st}
+            v.viol = {key: pr for key, pr in v.viol.items() if key[0] not in st and key[1] not in st}
+            v.wall = {slot: r for slot, r in v.wall.items() if slot not in st}
         nc = sum(1 for pr in v.viol.values() if pr.state == COLLIDE)
         npart = sum(1 for r in v.oob.values() if r.state == PARTIAL)
         v.counts = (nc, len(v.viol) - nc, npart, len(v.oob) - npart, len(v.wall))
@@ -1555,17 +1560,28 @@ class Monitor:
             })
         # print-quality issues from the density evaluation (#51): notes, after every real problem;
         # they never fail the build
-        for i, q in enumerate(self.pq_issues()):
+        # one row per part (or pair) and defect, however many of its faces have it (the owner,
+        # 2026-12-10: the same part listed twice for Stair-Stepping)
+        merged = {}
+        for q in self.pq_issues():
+            c, r = np.asarray(q['center'], float), float(q['radius'])
+            g = merged.get((q['rule'], q['a'], q['b']))
+            if g is None:
+                merged[(q['rule'], q['a'], q['b'])] = dict(q, lo=c - r, hi=c + r, area=q.get('area', 0.0))
+            else:
+                g['lo'], g['hi'] = np.minimum(g['lo'], c - r), np.maximum(g['hi'], c + r)
+                g['area'] += q.get('area', 0.0)
+        for q in merged.values():
             out.append({
                 'kind': 'PQ',
                 'a': q['a'], 'b': q['b'],
-                'dist_mm': -q.get('area', 0.0),               # (the largest face first)
-                'center': np.asarray(q['center'], float) / k,
-                'radius': float(q['radius']) / k,
+                'dist_mm': -q['area'],                        # (the largest area first)
+                'center': (q['lo'] + q['hi']) * 0.5 / k,
+                'radius': float(np.linalg.norm(q['hi'] - q['lo'])) * 0.5 / k,
                 'approx': False,
                 'inside': 0,
                 'pq': q['text'], 'rule': q['rule'], 'pqkind': q.get('kind', ''),
-                'key': ('Q', q['rule'], q['a'], q['b'], i),
+                'key': ('Q', q['rule'], q['a'], q['b']),
                 'names': (q['a'], q['b']),
                 'slots': (),
                 'ignored': 0,
@@ -1600,6 +1616,17 @@ class Monitor:
         with Check Part Meshes on. Cached per state of the world."""
         if not self.check_mesh:
             return []
+        staged = self.view().staged                  # (parts staged outside are not checked)
+        return [m for m in self._mesh_issues() if m[0] not in staged]
+
+    def staged_names(self):
+        """Names of the parts staged wholly outside the build volume."""
+        try:
+            return {self.name_of(slot) for slot in self.view().staged}
+        except Exception:                              # noqa: BLE001
+            return set()
+
+    def _mesh_issues(self):
         w = self.world
         # (O_VER: a part whose mesh or scale changed, even to a mesh whose record is known: a part
         # repaired into a copy of another one)
@@ -1628,7 +1655,9 @@ class Monitor:
         res = rep.result if rep is not None else None
         if res is None or rep.result_sig != rep.guard_sig:
             return []
-        return getattr(res, 'pq', None) or []
+        out = getattr(res, 'pq', None) or []
+        staged = self.staged_names()
+        return [q for q in out if q['a'] not in staged and q['b'] not in staged] if staged else out
 
     def list_index(self, st, active=None):
         """The row the list lights: the problem the user last went to, or, when a part has been
@@ -1901,6 +1930,7 @@ def migrate_scenes():
     """Scenes saved by an earlier version get the settings of this one."""
     try:
         for scene in bpy.data.scenes:
+            props.migrate_settings(scene)
             if props.migrate_scene(scene):
                 on_enabled_changed(scene)
     except Exception:           # (data that cannot be written right now: the timer tries again)

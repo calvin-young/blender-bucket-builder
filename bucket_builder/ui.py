@@ -685,15 +685,18 @@ class BUCKETBUILDER_PT_pack(_Base, Panel):
             compare.draw(layout, st)          # Compare Layouts: alternatives side by side
         layout.template_list("BUCKETBUILDER_UL_pack_parts", "", bpy.data, "meshes", context.window_manager,
                              "bucket_builder_pack_part", rows=3, maxrows=6)
+        # the distances first, together: the same settings as the build check's (the owner, 2026-12-10)
         col = _split(layout)
-        sub = col.row()
-        sub.active = st.use_clearance          # (the aim is above the checker's clearance)
-        sub.prop(st, "clearance_aim_mm")
+        dist = col.column(align=True)
+        dist.prop(st, "clearance_mm", text="Clearance Between Parts")
+        dist.prop(st, "clearance_aim_mm", text="Aim For")
+        dist.prop(st, "wall_clearance_mm", text="Wall Gap")
+        col.separator()
         col.prop(st, "pack_preset")
         col.prop(st, "pack_quality", slider=True)
         col.prop(st, "pack_effort")
         if st.pack_effort == 'STANDARD':
-            col.prop(st, "pack_time")
+            col.prop(st, "pack_minutes")
         elif st.pack_effort == 'BEST':
             col.prop(st, "pack_best_hours")
             col.prop(st, "pack_stall_minutes")
@@ -703,15 +706,6 @@ class BUCKETBUILDER_PT_pack(_Base, Panel):
         sub = col.column(align=True)
         sub.active = st.pack_mode == 'Z' or any(o.bucket_builder_pack_mode == 'Z' for o in sel)
         sub.prop(st, "pack_z_step")
-        # one clearance for checker and packer: the checker's, when it checks it
-        if st.use_clearance:
-            col.label(text=f"Gap: {st.clearance_mm:.2f} mm (the clearance checked)")
-        else:
-            col.prop(st, "pack_gap")
-        if st.use_wall_clearance:
-            col.label(text=f"Wall Gap: {st.wall_clearance_mm:.2f} mm (the clearance checked)")
-        else:
-            col.prop(st, "pack_wall_gap")
         col.prop(st, "pack_max_density")
         layout.prop(st, "pack_leave_room")
         layout.prop(st, "pack_center")

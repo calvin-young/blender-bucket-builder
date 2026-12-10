@@ -61,7 +61,11 @@ def frame(context, center, radius):
 def _parts_of(context, problem):
     """The objects a problem is about (those still in the view layer)."""
     by_uid = {monitor._uid(o): o for o in context.view_layer.objects if o is not None}
-    return [by_uid[u] for u in problem['key'][1:] if u in by_uid]
+    found = [by_uid[u] for u in problem['key'][1:] if isinstance(u, int) and u in by_uid]
+    if not found:          # (print-quality notes are keyed by the parts' names: they weren't selected)
+        objs = context.view_layer.objects
+        found = [objs[n] for n in problem.get('names', ()) if n and n in objs]
+    return found
 
 
 def _select_parts(context, targets):

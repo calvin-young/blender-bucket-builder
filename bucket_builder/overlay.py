@@ -429,13 +429,22 @@ def _build_group(mon, pairs, oobs, walls, vol, shaders, hidden, staged=()):
     return g
 
 
-def _pq_batch(mon, shaders):
+def _pq_batch(mon, shaders, only=None):
     """One batch of every print-quality face of the last density evaluation (scene units), cached
-    by the report's serial; None when there are none or they are hidden."""
+    by the report's serial; None when there are none or they are hidden. ``only``: the slots a
+    viewport in local view shows: the faces of other parts are left out (the owner, 2026-12-10:
+    ghosts of hidden parts' defects beside the one shown)."""
     issues = mon.pq_issues()
+    if getattr(props.settings(bpy.data.scenes.get(mon.scene_name) or bpy.context.scene), 'show_stairs', False):
+        # stair-stepping faces: the lines say it, no fill (the owner, 2026-12-10)
+        issues = [q for q in issues if q.get('kind') != 'shallow']
+    if only is not None:
+        names = {mon.name_of(s) for s in only}
+        issues = [q for q in issues if q['a'] in names or (q['b'] and q['b'] in names)]
     if not issues:
         return None
-    key = (mon.scene_uid, mon.report.serial, mon.mm_per_unit)
+    key = (mon.scene_uid, mon.report.serial, mon.mm_per_unit, None if only is None else frozenset(only),
+           len(issues))
     hit = _state.get('pq')
     if hit is not None and hit[0] == key:
         return hit[1]
@@ -801,7 +810,7 @@ def _draw_volume(mon, st, p, shaders, viewport, ui, col_v, col_o, col_w, only=No
                             bias=bias)
 
 
-def _stair_batches(mon, st, shaders):
+def _stair_batches(mon, st, shaders, only=None):
     """One line batch per part of the Stair-Stepping Lines (scene units): the triangles where the
     layer lines lie far enough apart to show are found once per mesh and turn, and the lines where
     the printer's layer planes cut them once per place (pack/stairs.py)."""
@@ -814,7 +823,10 @@ def _stair_batches(mon, st, shaders):
     tri_cache = _state.setdefault('stair_tris', {})
     seg_cache = _state.setdefault('stair_segs', {})
     used_t, used_s, out = set(), set(), []
+    staged = mon.view().staged                      # (parts staged outside are not checked)
     for slot in list(w._slot_of.values()):
+        if (only is not None and slot not in only) or slot in staged:
+            continue                                 # (local view shows only its parts' lines)
         try:
             M = w.part_matrix(slot)
             gkey, nt = w.part_key(slot)
@@ -847,10 +859,10 @@ def _stair_batches(mon, st, shaders):
     return out
 
 
-def _draw_stairs(mon, st, p, shaders, viewport, bias):
+def _draw_stairs(mon, st, p, shaders, viewport, bias, only=None):
     """The Stair-Stepping Lines (Display > Print Quality): thin lines where the layers will show as steps."""
     c = tuple(getattr(p, 'color_stairs', (0.95, 0.35, 0.1, 0.9))) if p is not None else (0.95, 0.35, 0.1, 0.9)
-    for b in _stair_batches(mon, st, shaders):
+    for b in _stair_batches(mon, st, shaders, only):
         _draw_lines(shaders, b, c, 1.0, viewport, xray=False, bias=bias)
 
 
@@ -1016,12 +1028,12 @@ def draw_scene(mon, st, p, persp_matrix, window_matrix, view_distance, viewport,
                 _draw_dense(mon, st, shaders, viewport, ui)
 
         if getattr(st, 'show_stairs', False):
-            _draw_stairs(mon, st, p, shaders, viewport, bias)
+            _draw_stairs(mon, st, p, shaders, viewport, bias, only)
         if st.show_overlay:
             if st.show_tint:
                 drawn[0] = _draw_tint(mon, p, shaders, persp_matrix, tint_bias, srgb, viewport, ui,
                                       col_c, only, view)
-            pq = _pq_batch(mon, shaders)
+            pq = _pq_batch(mon, shaders, only)
             if pq is not None:
                 # print-quality faces (#51): under the problems, a quieter hatch of their own color
                 col_q = tuple(getattr(p, 'color_quality', (0.2, 0.8, 0.75, 1.0))) if p else (0.2, 0.8, 0.75, 1.0)

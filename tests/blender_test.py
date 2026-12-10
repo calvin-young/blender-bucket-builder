@@ -381,7 +381,8 @@ def main():
     # --------------------------------------------------------- wall clearance
     check(mon.status()['near_wall'] == 0 and badge(mon.status())[:2] == ('OK', 'Build OK'),
           'wall clearance is off by default', badge(mon.status()))
-    st.use_wall_clearance = True                       # 5 mm unless changed
+    st.use_wall_clearance = True
+    st.wall_clearance_mm = 5.0                         # (the default is 2 mm since 1.9.4)
     mon = settle()
     check(mon.status()['near_wall'] == 0, 'no part within 5 mm of a wall')
     a.location = (23.0, 100.0, 100.0)                  # sphere r=20: 3 mm from the x = 0 wall
