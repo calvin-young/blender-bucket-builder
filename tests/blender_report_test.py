@@ -192,7 +192,7 @@ def main():
     wait(mon, st)
     rows = [q for q in mon.problems() if q['kind'] == 'PQ']
     texts = {(q['a'], q['pq']) for q in rows}
-    check(('Plate-flat', 'flat face up') in texts and ('Plate-tilt', 'shallow face') in texts,
+    check(('Plate-flat', 'Capillary Defect') in texts and ('Plate-tilt', 'Stair-Stepping') in texts,
           'flat and shallow faces are listed as print-quality notes', sorted(texts))
     check(mon.status()['pq'] == len(rows) and mon.status()['collisions'] == 0, 'counted as notes', mon.status()['pq'])
     q = next(q for q in rows if q['a'] == 'Plate-flat')

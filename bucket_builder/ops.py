@@ -174,7 +174,10 @@ def describe(pr):
         return f"{pr['a']}: the mesh is not a closed solid ({pr['mesh']})" + (f". {fix}" if fix else "")
     if pr['kind'] == 'PQ':
         who = f"{pr['a']} and {pr['b']}" if pr['b'] else pr['a']
-        return f"{who}: {pr['pq']} ({pr['rule']}, a print-quality note)"
+        from .pack import pq_rules
+        d = pq_rules.DEFECTS.get(pr.get('pqkind', ''))
+        cause = f". {d[2]}" if d else ""
+        return f"{who}: {pr['pq']}{cause} ({pr['rule']}, a print-quality note)"
     if pr['kind'] == 'PARTIAL':
         if pr.get('touch'):
             return f"{pr['a']} touching {pr['touch']}: {pr['dist_mm']:.3f} mm, needs at least 0.001 mm"
@@ -1361,6 +1364,36 @@ class BUCKETBUILDER_OT_dense_band_step(Operator):
         return {'FINISHED'}
 
 
+class BUCKETBUILDER_OT_pq_legend(Operator):
+    """What each print-quality defect is, what causes it, and what to do about it"""
+    bl_idname = "bucketbuilder.pq_legend"
+    bl_label = "Print-Quality Defects"
+
+    def execute(self, context):
+        return {'FINISHED'}
+
+    def invoke(self, context, event):
+        return context.window_manager.invoke_popup(self, width=420)
+
+    def draw(self, context):
+        import textwrap
+        from .pack import pq_rules
+        layout = self.layout
+        layout.label(text="Print-Quality Defects", icon='QUESTION')
+        for kind in ('up', 'shallow', 'wall', 'close'):
+            rule, name, cause, what = pq_rules.DEFECTS[kind]
+            box = layout.box()
+            col = box.column(align=True)
+            col.label(text="%s  (%s)" % (name, rule))
+            for i, line in enumerate(textwrap.wrap("Cause: " + cause, 64)):
+                col.label(text=line)
+            for line in textwrap.wrap(what, 64):
+                col.label(text=line)
+        col = layout.column(align=True)
+        col.label(text="They are notes: they never fail the build.")
+        col.label(text="Rules and sources: docs/PRINT_QUALITY.md in the add-on's repository.")
+
+
 class BUCKETBUILDER_OT_density_view(Operator):
     """Show the layer density larger, with its statistics"""
     bl_idname = "bucketbuilder.density_view"
@@ -1391,6 +1424,7 @@ class BUCKETBUILDER_OT_density_view(Operator):
 
 
 CLASSES = (
+    BUCKETBUILDER_OT_pq_legend,
     BUCKETBUILDER_OT_density_view,
     BUCKETBUILDER_OT_dense_band_step,
     BUCKETBUILDER_OT_fix_scale,

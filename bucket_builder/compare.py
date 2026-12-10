@@ -509,7 +509,7 @@ def draw(layout, st):
             sub.label(text="%d bucket%s, tallest %.0f mm, density %.1f %%%s" % (
                 a.buckets, '' if a.buckets == 1 else 's', a.height, 100.0 * a.density,
                 ", %d didn't fit" % left if left > 0 else ""))
-            sub.label(text="Flat faces: %d by a wall, %d pairs close, %d up" % (a.walls, a.pairs, a.up))
+            sub.label(text="Wall elephant skin %d, elephant skin %d, capillary %d" % (a.walls, a.pairs, a.up))
         return
     row = layout.row(align=True)
     row.operator("bucketbuilder.compare_layouts", icon='SPLIT_HORIZONTAL')

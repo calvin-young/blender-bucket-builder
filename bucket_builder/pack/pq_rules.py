@@ -14,19 +14,19 @@ import numpy as np
 
 # (rule id, name in the Problems list, threshold name, value, unit, what it means, source)
 RULES = (
-    ('PQ-05/06', "Flat Faces Close, Flat Face by a Wall", 'PARALLEL_TIGHT_DEG', 1.0, "degrees",
+    ('PQ-05/06', "Elephant Skin, Wall Elephant Skin", 'PARALLEL_TIGHT_DEG', 1.0, "degrees",
      "two large flat faces facing each other, or a face and the side wall it faces, within this of "
      "parallel count when closer than NEAR_TIGHT_MM", "Calvin, 2026-12-02"),
-    ('PQ-05/06', "Flat Faces Close, Flat Face by a Wall", 'NEAR_TIGHT_MM', 10.0, "mm",
+    ('PQ-05/06', "Elephant Skin, Wall Elephant Skin", 'NEAR_TIGHT_MM', 10.0, "mm",
      "... the distance for faces within PARALLEL_TIGHT_DEG of parallel", "Calvin, 2026-12-02"),
-    ('PQ-05/06', "Flat Faces Close, Flat Face by a Wall", 'PARALLEL_LOOSE_DEG', 5.0, "degrees",
+    ('PQ-05/06', "Elephant Skin, Wall Elephant Skin", 'PARALLEL_LOOSE_DEG', 5.0, "degrees",
      "at this far off parallel they count only closer than NEAR_LOOSE_MM (linear in between); "
      "beyond it they don't count", "Calvin, 2026-12-02"),
-    ('PQ-05/06', "Flat Faces Close, Flat Face by a Wall", 'NEAR_LOOSE_MM', 5.0, "mm",
+    ('PQ-05/06', "Elephant Skin, Wall Elephant Skin", 'NEAR_LOOSE_MM', 5.0, "mm",
      "... the distance for faces PARALLEL_LOOSE_DEG off parallel", "Calvin, 2026-12-02"),
-    ('PQ-07', "Flat Face Up", 'CAPILLARY_DEG', 1.0, "degrees",
+    ('PQ-07', "Capillary Defect", 'CAPILLARY_DEG', 1.0, "degrees",
      "a large flat face facing up within this of flat: the capillary (meniscus) defect", "practitioner"),
-    ('PQ-09', "Shallow Face", 'STAIR_DEG', 10.0, "degrees",
+    ('PQ-09', "Stair-Stepping", 'STAIR_DEG', 10.0, "degrees",
      "a large flat face tilted more than the capillary limit but less than this: stair-stepping, "
      "worse than the capillary defect; 10 degrees and more is fine", "the owner, 2026-11-19"),
     ('PQ-15', "Sharp Density Change", 'STEP_CHANGE_PCT', 15.0, "% points",
@@ -55,6 +55,39 @@ WALL_COS = math.cos(math.radians(PARALLEL_LOOSE_DEG))     # within this of paral
 FACING_COS = -math.cos(math.radians(PARALLEL_LOOSE_DEG))  # within this of facing each other: may count
 CAPILLARY_COS = math.cos(math.radians(CAPILLARY_DEG))
 STAIR_COS = math.cos(math.radians(STAIR_DEG))
+
+
+# The print-quality defects by the defect, not its cause (the owner's colleagues, 2026-12-09): kind ->
+# (rule, name, cause in a line, what it looks like and what to do). The names of PQ-05 and PQ-07 are the
+# practitioners' (docs/PRINT_QUALITY.md); "Wall Elephant Skin" (PQ-06) and "Stair-Stepping" (PQ-09)
+# were proposed by Claude, waiting for the owner to confirm.
+DEFECTS = {
+    'up': ('PQ-07', "Capillary Defect",
+           "A large flat face points straight up",
+           "The face comes out cupped: its edges sharp and turned up, its middle sagging a little. "
+           "Turn the part so the face does not point up, or tilt it well away (a small tilt shows "
+           "Stair-Stepping instead). Faces pointing down are fine."),
+    'shallow': ('PQ-09', "Stair-Stepping",
+                "A large face lies only a few degrees off the layers",
+                "The layers show as steps across the face, worse than the Capillary Defect. Tilt the part "
+                "so the face is well away from flat (10 degrees and more), or lay it exactly flat."),
+    'wall': ('PQ-06', "Wall Elephant Skin",
+             "A large flat face is close to a side wall and parallel to it",
+             "The face comes out wrinkled and rough, as with Elephant Skin between two parts. Turn the "
+             "part about the vertical (45 degrees is the first thing to try) or move it off the wall."),
+    'close': ('PQ-05', "Elephant Skin",
+              "Large flat faces of two parts are close together and parallel",
+              "Both faces come out wrinkled and rough. Move or turn one of the parts so the faces are "
+              "farther apart or no longer parallel."),
+}
+
+
+def defect_name(kind):
+    return DEFECTS[kind][1]
+
+
+def defect_cause(kind):
+    return DEFECTS[kind][2]
 
 
 def near_limit(off_deg):

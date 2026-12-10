@@ -20,7 +20,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 
 from . import figure
-from .pack import metrics, plot, quality
+from .pack import metrics, plot, pq_rules, quality
 
 BAND = 1.0                  # mm, layer band of the profile
 SMOOTH = 5.0                # mm, window of the spread
@@ -338,8 +338,7 @@ def _issues(parts, placed, pairs, walls=()):
     Each a dict: rule, kind, a, b (part names), center (mm), radius (mm), tris (mm, float32)."""
     out, budget = [], PQ_TRIS
     by_id = {n: (f, parts[n]) for n, f, _t in placed}
-    shown = {'up': ('PQ-07', "flat face up"), 'shallow': ('PQ-09', "shallow face"),
-             'wall': ('PQ-06', "flat face by a wall")}
+    shown = {k: (pq_rules.DEFECTS[k][0], pq_rules.defect_name(k)) for k in ('up', 'shallow', 'wall')}
     for n, f, _t in placed:
         name, m, M = parts[n]
         M = np.asarray(M, float)
@@ -366,7 +365,7 @@ def _issues(parts, placed, pairs, walls=()):
         P = T.reshape(-1, 3)
         c = P.mean(axis=0) if len(P) else 0.5 * (np.asarray(Ma)[:3, 3] + np.asarray(Mb)[:3, 3])
         r = 0.5 * float(np.linalg.norm(P.max(0) - P.min(0))) if len(P) else 10.0
-        out.append({'rule': 'PQ-05', 'kind': 'close', 'text': "flat faces close", 'a': na, 'b': nb,
+        out.append({'rule': 'PQ-05', 'kind': 'close', 'text': pq_rules.defect_name('close'), 'a': na, 'b': nb,
                     'center': c, 'radius': max(r, 1.0), 'tris': T, 'area': 0.0})
     return out
 
@@ -415,10 +414,10 @@ def rows(rep):
     flat = getattr(rep, 'flat', None)
     if flat is not None and (flat[0] or flat[2]):
         if flat[0]:
-            out.append(('Flat Faces Close', '%d pair%s' % (flat[0], '' if flat[0] == 1 else 's'), 'warn'))
+            out.append(('Elephant Skin', '%d pair%s' % (flat[0], '' if flat[0] == 1 else 's'), 'warn'))
         if flat[2]:
-            out.append(('Flat Faces by Walls', '%d' % flat[2], ''))
+            out.append(('Wall Elephant Skin', '%d' % flat[2], ''))
     top = getattr(rep, 'top', None)
     if top is not None and top[0]:
-        out.append(('Flat Faces Up', '%d' % top[0], ''))
+        out.append(('Capillary Defects', '%d' % top[0], ''))
     return out

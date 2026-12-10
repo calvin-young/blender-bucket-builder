@@ -354,12 +354,12 @@ Every print-quality number the add-on uses lives in one module, `bucket_builder/
 <!-- pq-table -->
 | Rule | Shown as | Threshold | Value | Meaning | Source |
 | --- | --- | --- | --- | --- | --- |
-| PQ-05/06 | Flat Faces Close, Flat Face by a Wall | `PARALLEL_TIGHT_DEG` | 1 degrees | two large flat faces facing each other, or a face and the side wall it faces, within this of parallel count when closer than NEAR_TIGHT_MM | Calvin, 2026-12-02 |
-| PQ-05/06 | Flat Faces Close, Flat Face by a Wall | `NEAR_TIGHT_MM` | 10 mm | ... the distance for faces within PARALLEL_TIGHT_DEG of parallel | Calvin, 2026-12-02 |
-| PQ-05/06 | Flat Faces Close, Flat Face by a Wall | `PARALLEL_LOOSE_DEG` | 5 degrees | at this far off parallel they count only closer than NEAR_LOOSE_MM (linear in between); beyond it they don't count | Calvin, 2026-12-02 |
-| PQ-05/06 | Flat Faces Close, Flat Face by a Wall | `NEAR_LOOSE_MM` | 5 mm | ... the distance for faces PARALLEL_LOOSE_DEG off parallel | Calvin, 2026-12-02 |
-| PQ-07 | Flat Face Up | `CAPILLARY_DEG` | 1 degrees | a large flat face facing up within this of flat: the capillary (meniscus) defect | practitioner |
-| PQ-09 | Shallow Face | `STAIR_DEG` | 10 degrees | a large flat face tilted more than the capillary limit but less than this: stair-stepping, worse than the capillary defect; 10 degrees and more is fine | the owner, 2026-11-19 |
+| PQ-05/06 | Elephant Skin, Wall Elephant Skin | `PARALLEL_TIGHT_DEG` | 1 degrees | two large flat faces facing each other, or a face and the side wall it faces, within this of parallel count when closer than NEAR_TIGHT_MM | Calvin, 2026-12-02 |
+| PQ-05/06 | Elephant Skin, Wall Elephant Skin | `NEAR_TIGHT_MM` | 10 mm | ... the distance for faces within PARALLEL_TIGHT_DEG of parallel | Calvin, 2026-12-02 |
+| PQ-05/06 | Elephant Skin, Wall Elephant Skin | `PARALLEL_LOOSE_DEG` | 5 degrees | at this far off parallel they count only closer than NEAR_LOOSE_MM (linear in between); beyond it they don't count | Calvin, 2026-12-02 |
+| PQ-05/06 | Elephant Skin, Wall Elephant Skin | `NEAR_LOOSE_MM` | 5 mm | ... the distance for faces PARALLEL_LOOSE_DEG off parallel | Calvin, 2026-12-02 |
+| PQ-07 | Capillary Defect | `CAPILLARY_DEG` | 1 degrees | a large flat face facing up within this of flat: the capillary (meniscus) defect | practitioner |
+| PQ-09 | Stair-Stepping | `STAIR_DEG` | 10 degrees | a large flat face tilted more than the capillary limit but less than this: stair-stepping, worse than the capillary defect; 10 degrees and more is fine | the owner, 2026-11-19 |
 | PQ-15 | Sharp Density Change | `STEP_CHANGE_PCT` | 15 % points | layer density changing by more than this within STEP_WINDOW_MM (up or down; the empty powder above the build counts): a thermal shock. A taper of 20 % to 0 over about 7 mm passes, a stop at one height does not | the owner's rule, 2026-12-02; numbers proposed (Claude) |
 | PQ-15 | Sharp Density Change | `STEP_WINDOW_MM` | 5 mm | ... the height over which the change is measured | the owner (5 - 10 mm), 2026-12-02; 5 proposed |
 | PQ-05 - 09 | (all face rules) | `MIN_AREA_MM2` | 2500 mm^2 | a flat face counts from this area (50 x 50 mm), in every rule | Calvin, 2026-12-02 |

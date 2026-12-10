@@ -472,7 +472,9 @@ class BUCKETBUILDER_PT_report(_Base, Panel):
             return
         # the two switches of what the report marks, together at the top (the owner, 2026-11-30)
         col = layout.column(align=True)
-        col.prop(st, "show_pq")
+        row = col.row(align=True)
+        row.prop(st, "show_pq")
+        row.operator("bucketbuilder.pq_legend", text="", icon='QUESTION')
         bands = ops.dense_bands(context.scene)
         sub = col.row(align=True)
         sub.active = bool(bands)

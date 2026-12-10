@@ -1564,7 +1564,7 @@ class Monitor:
                 'radius': float(q['radius']) / k,
                 'approx': False,
                 'inside': 0,
-                'pq': q['text'], 'rule': q['rule'],
+                'pq': q['text'], 'rule': q['rule'], 'pqkind': q.get('kind', ''),
                 'key': ('Q', q['rule'], q['a'], q['b'], i),
                 'names': (q['a'], q['b']),
                 'slots': (),

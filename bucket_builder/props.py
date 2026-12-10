@@ -521,9 +521,9 @@ class BucketBuilderSettings(PropertyGroup):
         default=True, update=_poke)
     show_pq: BoolProperty(
         name="Print-Quality Notes",
-        description="With Evaluate Density on, list the print-quality issues it finds (flat faces up, shallow "
-                    "faces, faces by a wall, flat faces close) in the Problems list and shade them in the "
-                    "viewport. They are notes: they never fail the build",
+        description="With Evaluate Density on, list the print-quality defects it expects (Capillary Defect, "
+                    "Stair-Stepping, Wall Elephant Skin, Elephant Skin) in the Problems list and shade them in "
+                    "the viewport. They are notes: they never fail the build",
         default=True, update=_poke)
     dynamic_bucket_size: BoolProperty(
         name="Dynamic Bucket Sizing",
