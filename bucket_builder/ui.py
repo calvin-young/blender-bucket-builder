@@ -525,7 +525,7 @@ class BUCKETBUILDER_PT_report(_Base, Panel):
 
 def _panel_width(context, fallback=280):
     """The sidebar's width in interface pixels (at scale 1)."""
-    ui = context.preferences.system.ui_scale or 1.0
+    ui = figure.ui_scale()
     try:
         return context.region.width / ui
     except Exception:                                   # noqa: BLE001
@@ -562,7 +562,7 @@ def draw_density_figure(layout, res, scale, st):
     2026-12-02: legend at a glance, the threshold said plainly)."""
     name = 'profile_big' if scale > figure.SIDEBAR else 'profile'
     value = icons.get(name)
-    ui = bpy.context.preferences.system.ui_scale or 1.0
+    ui = figure.ui_scale()
     try:
         region_width = bpy.context.region.width
     except Exception:

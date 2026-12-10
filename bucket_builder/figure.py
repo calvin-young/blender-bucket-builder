@@ -19,9 +19,17 @@ _masks = {}         # (text, pixel size) -> mask
 
 
 def ui_scale():
+    """The interface's real scale: the Resolution Scale times the system's own display scaling
+    (Windows at 125 % or 150 %), as Blender sizes the interface (U.dpi / 72). ``ui_scale`` alone
+    left out the system's part, so on such a display the picture was made too small and enlarged
+    when drawn: blurred letters (the owner, 2026-12-10)."""
     try:
         import bpy
-        return float(bpy.context.preferences.system.ui_scale) or 1.0   # (0 without a window)
+        system = bpy.context.preferences.system
+        dpi = float(getattr(system, 'dpi', 0.0) or 0.0)
+        if dpi > 0:
+            return dpi / 72.0
+        return float(system.ui_scale) or 1.0   # (0 without a window)
     except Exception:
         return 1.0
 
