@@ -1385,9 +1385,9 @@ class BUCKETBUILDER_OT_pq_legend(Operator):
             box = layout.box()
             col = box.column(align=True)
             col.label(text="%s  (%s)" % (name, rule))
-            for i, line in enumerate(textwrap.wrap("Cause: " + cause, 64)):
+            for i, line in enumerate(textwrap.wrap("Cause: " + cause, 58)):
                 col.label(text=line)
-            for line in textwrap.wrap(what, 64):
+            for line in textwrap.wrap(what, 58):
                 col.label(text=line)
         col = layout.column(align=True)
         col.label(text="They are notes: they never fail the build.")

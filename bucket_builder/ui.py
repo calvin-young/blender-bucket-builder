@@ -812,6 +812,11 @@ class BUCKETBUILDER_PT_display(_Base, Panel):
         col.prop(st, "show_markers_clearance", text="Markers")
         col.prop(st, "show_labels_clearance", text="Distances")
         body.prop(st, "local_view_mode", text="Local View")
+        col = layout.column(heading="Print Quality", align=True)
+        col.prop(st, "show_stairs", text="Stair-Stepping Lines")
+        sub = col.row(align=True)
+        sub.active = st.show_stairs
+        sub.prop(st, "stair_spacing_mm")
         if p is None:
             return
         header, sub = layout.panel("bucketbuilder_display_style", default_closed=False)

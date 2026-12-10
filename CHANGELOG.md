@@ -9,6 +9,20 @@ before 1.6.4 are in `AGENTS.md` ("Working notes: state") and the GitHub releases
   with a part's decals in Decal Press's panel (Material tab, with a Remove button) and can be made there
   (New Decal > Text > Label). Bucket Builder registers itself with Decal Press for this; neither needs the
   other to load.
+* **Print-quality defects are named by the defect** (the owner's colleagues): Capillary Defect (PQ-07,
+  a large flat face pointing up), Stair-Stepping (PQ-09, a large face a few degrees off the layers),
+  Wall Elephant Skin (PQ-06, a large flat face close to a side wall) and Elephant Skin (PQ-05, two large
+  flat faces close together) in the Problems list, the Build Report and Compare Layouts; the cause is in
+  each row's tooltip. A **?** button beside Print-Quality Notes explains each defect and what to do.
+  "Wall Elephant Skin" and "Stair-Stepping" are proposed names, waiting for the owner.
+* **Suggest Orientation** (Arrange > Orient): turns each selected part so its large flat faces show none
+  of those defects, as low as that allows. Adjust Last Operation has a checkbox per defect to allow it
+  (for example Stair-Stepping) and run again. About 1.6 s for a 2 M triangle part, instant when adjusted.
+* **Stair-Stepping Lines** (Settings > Display > Print Quality): the printer's layer lines (Layer
+  Thickness, 0.08 mm by default) drawn on the parts only where neighboring lines lie farther apart on the
+  surface than Visible From (0.5 mm by default: faces under about 9 degrees off flat). On steep faces they
+  lie close and the steps don't show, so nothing is drawn there. Color in the preferences.
+
 ## 1.9.2 (2026-12-09)
 
 * **The quick first layout fits one more of a tapered part** (the owner's 6th socket): copies turned

@@ -40,6 +40,19 @@ document, listed under [Sources](#sources) as [S1], [S2] ...), and
 *assumed* (a reasonable default that nobody has confirmed yet; treat its
 numbers as placeholders).
 
+## Defect names in the add-on
+
+The interface names each defect, not its cause (the owner's colleagues, 2026-12-09); the cause is in the
+tooltip, and a ? button beside Print-Quality Notes explains each one. Names and texts live in
+`pack/pq_rules.DEFECTS`.
+
+| Rule | Shown as | Cause |
+| --- | --- | --- |
+| PQ-05 | Elephant Skin | large flat faces of two parts close together and parallel |
+| PQ-06 | Wall Elephant Skin (proposed) | a large flat face close to a side wall and parallel to it |
+| PQ-07 | Capillary Defect | a large flat face pointing straight up |
+| PQ-09 | Stair-Stepping (proposed) | a large face a few degrees off the layers |
+
 ## Part quality rules
 
 ### PQ-01 Gap between parts

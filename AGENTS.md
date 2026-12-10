@@ -37,6 +37,7 @@ Cursor and Gemini CLI read it directly.
     python3 tests/test_pack_minbox.py   # the smallest box: compiled = NumPy, the bound skips nothing better
     python3 tests/test_pack_multi.py    # several buckets per job (overflow), the Compare Layouts presets, about a minute
     python3 tests/test_labelcode.py      # location and rotation codes of dynamic labels
+    python3 tests/test_pack_orient.py    # Suggest Orientation's search (pack/orient.py)
     python3.11 -m compileall -q bucket_builder   # still valid for Blender 4.2's Python
 
     # in Blender: install the add-on into the profile BLENDER_USER_RESOURCES points to,
@@ -67,6 +68,7 @@ Cursor and Gemini CLI read it directly.
     blender --background --python tests/blender_bvhtree_compare.py  # against BVHTree
     blender --background --python tests/blender_bench_large.py -- 20 1500000   # timings, large build
     SDL_VIDEO_FORCE_EGL=1 bash tests/gui_on_xvfb.sh blender out blender_gui_report.py   # Build Report panel
+    SDL_VIDEO_FORCE_EGL=1 bash tests/gui_on_xvfb.sh blender out blender_gui_orient.py   # Stair-Stepping Lines, Suggest Orientation, the defects legend
 
     # package
     blender --command extension build --source-dir bucket_builder --output-dir dist

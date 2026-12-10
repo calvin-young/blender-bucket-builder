@@ -801,6 +801,59 @@ def _draw_volume(mon, st, p, shaders, viewport, ui, col_v, col_o, col_w, only=No
                             bias=bias)
 
 
+def _stair_batches(mon, st, shaders):
+    """One line batch per part of the Stair-Stepping Lines (scene units): the triangles where the
+    layer lines lie far enough apart to show are found once per mesh and turn, and the lines where
+    the printer's layer planes cut them once per place (pack/stairs.py)."""
+    from .pack import stairs
+    w = mon.world
+    k = mon.mm_per_unit
+    layer = max(float(getattr(st, 'layer_mm', 0.08)), 1e-4) / k
+    spacing = float(getattr(st, 'stair_spacing_mm', 0.5)) / k
+    floor = float(mon.volume_box(st)[0][2])
+    tri_cache = _state.setdefault('stair_tris', {})
+    seg_cache = _state.setdefault('stair_segs', {})
+    used_t, used_s, out = set(), set(), []
+    for slot in list(w._slot_of.values()):
+        try:
+            M = w.part_matrix(slot)
+            gkey, nt = w.part_key(slot)
+        except Exception:                                   # noqa: BLE001  (a slot going away)
+            continue
+        L = M[:3, :3]
+        tkey = (gkey, nt, np.round(L, 9).tobytes(), layer, spacing)
+        T = tri_cache.get(tkey)
+        if T is None:
+            _key, V, tris = w.part_mesh(slot)
+            T = stairs.steep_enough(V, tris, L, layer, spacing)
+            tri_cache[tkey] = T
+        used_t.add(tkey)
+        skey = (tkey, np.round(M[:3, 3], 9).tobytes(), floor)
+        b = seg_cache.get(skey)
+        if b is None:
+            seg = stairs.segments(T, float(M[2, 3]), floor, layer)
+            b = None
+            if len(seg):
+                pos = (seg + M[:3, 3]).reshape(-1, 3).astype(np.float32)
+                b = batch_for_shader(shaders['line'], 'LINES', {"pos": np.ascontiguousarray(pos)})
+            seg_cache[skey] = b
+        used_s.add(skey)
+        if b is not None:
+            out.append(b)
+    for key in [k_ for k_ in tri_cache if k_ not in used_t]:
+        del tri_cache[key]
+    for key in [k_ for k_ in seg_cache if k_ not in used_s]:
+        del seg_cache[key]
+    return out
+
+
+def _draw_stairs(mon, st, p, shaders, viewport, bias):
+    """The Stair-Stepping Lines (Display > Print Quality): thin lines where the layers will show as steps."""
+    c = tuple(getattr(p, 'color_stairs', (0.95, 0.35, 0.1, 0.9))) if p is not None else (0.95, 0.35, 0.1, 0.9)
+    for b in _stair_batches(mon, st, shaders):
+        _draw_lines(shaders, b, c, 1.0, viewport, xray=False, bias=bias)
+
+
 def _draw_dense(mon, st, shaders, viewport, ui):
     """The bands of dense layers as faint orange slabs across the volume, no outline (#53; the owner,
     2026-11-30: the shaded volume alone reads well)."""
@@ -962,6 +1015,8 @@ def draw_scene(mon, st, p, persp_matrix, window_matrix, view_distance, viewport,
             if getattr(st, 'show_dense', False):
                 _draw_dense(mon, st, shaders, viewport, ui)
 
+        if getattr(st, 'show_stairs', False):
+            _draw_stairs(mon, st, p, shaders, viewport, bias)
         if st.show_overlay:
             if st.show_tint:
                 drawn[0] = _draw_tint(mon, p, shaders, persp_matrix, tint_bias, srgb, viewport, ui,

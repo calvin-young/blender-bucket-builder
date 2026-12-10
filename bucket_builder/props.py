@@ -619,6 +619,17 @@ class BucketBuilderSettings(PropertyGroup):
     show_hud: BoolProperty(
         name="Status Badge", description="Show the large pass / fail badge in the viewport",
         default=True, update=_poke_redraw)
+    show_stairs: BoolProperty(
+        name="Stair-Stepping Lines",
+        description="Draw the printer's layer lines on the parts where they will show as steps: only where "
+                    "neighboring lines lie farther apart on the surface than Visible From (faces a few "
+                    "degrees off flat). On steep faces the lines lie close and the steps don't show",
+        default=False, update=_poke_redraw)
+    stair_spacing_mm: FloatProperty(
+        name="Visible From",
+        description="Layer lines this far apart on the surface, or farther, show as steps and are drawn "
+                    "(0.5 mm with 0.08 mm layers: faces under about 9 degrees off flat)",
+        default=0.5, min=0.05, soft_max=5.0, precision=2, step=10, unit='NONE', update=_poke_redraw)
     # the problem the user last went to: which one it is, and where it was in the list
     problem_key: StringProperty(default="", options={'HIDDEN', 'SKIP_SAVE'})
     problem_index: IntProperty(default=-1, options={'HIDDEN', 'SKIP_SAVE'})
@@ -797,6 +808,10 @@ class BucketBuilderPreferences(AddonPreferences):
         name="Outline With Wall Gap", description="Opacity of the build volume's outline while Wall Gap "
         "is on (the inner volume is then the line to watch)",
         default=0.2, min=0.0, max=1.0, subtype='FACTOR', update=_poke_redraw)
+    color_stairs: FloatVectorProperty(
+        name="Stair-Stepping Lines", description="Color and opacity of the layer lines drawn where steps will show",
+        subtype='COLOR_GAMMA', size=4, min=0.0, max=1.0,
+        default=(0.95, 0.35, 0.1, 0.9), update=_poke_redraw)
     color_dense: FloatVectorProperty(
         name="Dense Layers", description="Color and opacity of the dense layers shaded across the volume",
         subtype='COLOR_GAMMA', size=4, min=0.0, max=1.0,
@@ -834,6 +849,7 @@ class BucketBuilderPreferences(AddonPreferences):
         col.prop(self, "color_clearance")
         col.prop(self, "color_outside")
         col.prop(self, "color_quality")
+        col.prop(self, "color_stairs")
         col.prop(self, "color_volume")
         col = layout.column()
         col.prop(self, "tint_strength")
