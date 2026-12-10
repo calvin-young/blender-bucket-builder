@@ -44,6 +44,15 @@ def extents(o):
     return p.max(axis=0) - p.min(axis=0)
 
 
+def orient_counts(o):
+    """(capillary, stair-stepping, wall) large faces of a part as it is turned now."""
+    from importlib import import_module
+    orient = import_module(PKG + '.pack.orient')
+    bpy.context.view_layer.update()
+    n, a, _H = arrange._pq_faces(o, bpy.context.evaluated_depsgraph_get(), 1.0)
+    return orient.defect_counts(n, np.eye(3))
+
+
 def only(*objs):
     bpy.ops.object.select_all(action='DESELECT')
     for o in objs:
@@ -109,6 +118,32 @@ def main():
     only(ball)
     bpy.ops.bucketbuilder.tilt_off_axis()
     check(ball.matrix_world == m0, 'a ball has no large flat faces and is left as it is')
+
+    # ---- Suggest Orientation: the print-quality defects of large flat faces
+    plate = box("Plate", (150, 100, 4), (300, 200, 50))
+    only(plate)
+    check(orient_counts(plate)[0] == 1, 'a plate lying flat has a face pointing up (Capillary Defect)')
+    check(bpy.ops.bucketbuilder.suggest_orientation() == {'FINISHED'}, 'Suggest Orientation runs')
+    check(orient_counts(plate) == [0, 0, 0], 'and leaves no defect of the three', orient_counts(plate))
+    h = extents(plate)[2]
+    check(h < 40.0, 'tilted just past the stair-stepping limit rather than stood on edge', round(h, 1))
+    plate.rotation_euler = (0.0, 0.0, 0.0)
+    bpy.ops.bucketbuilder.suggest_orientation(avoid_up=False)
+    check(abs(extents(plate)[2] - 4.0) < 1e-3, 'with the Capillary Defect allowed it lies flat, face down or up',
+          round(extents(plate)[2], 3))
+    bpy.ops.mesh.primitive_grid_add(x_subdivisions=1000, y_subdivisions=1000, size=100, location=(300, 50, 50))
+    dense = bpy.context.active_object
+    only(dense)
+    t0 = time.perf_counter()
+    bpy.ops.bucketbuilder.suggest_orientation()
+    t1 = time.perf_counter()
+    dense.rotation_euler = (0, 0, 0)
+    bpy.context.view_layer.update()
+    bpy.ops.bucketbuilder.suggest_orientation()
+    t2 = time.perf_counter()
+    n = len(dense.data.polygons) * 2
+    check(t1 - t0 < 5.0 and t2 - t1 < 0.5, 'a part of %.1f M triangles: %.2f s, again from the same turn %.2f s'
+          % (n / 1e6, t1 - t0, t2 - t1))
 
     # ---- snapping to the build volume
     st.detect_collisions = True

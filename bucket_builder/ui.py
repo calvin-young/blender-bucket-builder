@@ -916,6 +916,7 @@ class BUCKETBUILDER_PT_arrange(_Base, Panel):
         col.operator("bucketbuilder.minimize_height", icon='SORT_DESC')
         col.operator("bucketbuilder.tilt_off_axis", icon='DRIVER_ROTATIONAL_DIFFERENCE')
         col.operator("bucketbuilder.align_to_plane", icon='EYEDROPPER')
+        col.operator("bucketbuilder.suggest_orientation", icon='LIGHT_SUN')
         col = layout.column(align=True)
         col.operator_context = 'INVOKE_DEFAULT'
         col.operator("bucketbuilder.replace_part", text="Replace Part...", icon='FILE_REFRESH')

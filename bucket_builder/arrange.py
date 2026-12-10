@@ -21,7 +21,7 @@ import math
 
 import bpy
 import numpy as np
-from bpy.props import FloatProperty, FloatVectorProperty, StringProperty
+from bpy.props import BoolProperty, FloatProperty, FloatVectorProperty, StringProperty
 from bpy.types import Operator
 from mathutils import Matrix, Vector
 
@@ -307,6 +307,90 @@ class BUCKETBUILDER_OT_tilt_off_axis(_PartsOperator, Operator):
         return {'FINISHED'}
 
 
+_ORIENT_CACHE = {}
+
+
+def _pq_faces(obj, depsgraph, k):
+    """(large flat faces' normals, areas mm^2, convex hull points mm) of a part in its world turn and
+    scale, about its own origin: worked out once per mesh and turn (Adjust Last Operation runs the
+    operator again from the same turn, so it costs nothing the second time)."""
+    from . import monitor
+    from .pack import quality
+    M = np.array(obj.matrix_world, dtype=np.float64)
+    A = M[:3, :3] * k
+    me = obj.data
+    key = (me.as_pointer(), len(me.vertices), len(me.polygons), bool(obj.modifiers), np.round(A, 9).tobytes())
+    got = _ORIENT_CACHE.get(key)
+    if got is None:
+        mesh = monitor.read_mesh(obj.evaluated_get(depsgraph))
+        if mesh is None:
+            got = (np.zeros((0, 3)), np.zeros(0), np.zeros((0, 3)))
+        else:
+            V = mesh[0].astype(np.float64) @ A.T
+            f = quality.flat_faces(V, mesh[1], np.eye(3))
+            try:
+                H = np.asarray(_hull(V)[0], float) if len(V) >= 4 else V
+            except Exception:                               # noqa: BLE001  (a flat or tiny mesh: no hull)
+                H = _extremes(V, axes=False) if len(V) > 600 else V   # (a few hundred points, not millions)
+            got = (f.n, f.area, H)
+        if len(_ORIENT_CACHE) >= 8:
+            _ORIENT_CACHE.pop(next(iter(_ORIENT_CACHE)))
+        _ORIENT_CACHE[key] = got
+    return got
+
+
+class BUCKETBUILDER_OT_suggest_orientation(_PartsOperator, Operator):
+    """Turn each selected part so that its large flat faces avoid the print-quality defects (Capillary Defect, Stair-Stepping, Wall Elephant Skin), as low as that allows. Adjust Last Operation chooses which defects count"""
+    bl_idname = "bucketbuilder.suggest_orientation"
+    bl_label = "Suggest Orientation"
+
+    avoid_up: BoolProperty(
+        name="Capillary Defect", default=True,
+        description="Avoid large flat faces pointing straight up (they come out cupped)")
+    avoid_shallow: BoolProperty(
+        name="Stair-Stepping", default=True,
+        description="Avoid large faces a few degrees off the layers (the layer steps show)")
+    avoid_wall: BoolProperty(
+        name="Wall Elephant Skin", default=True,
+        description="Avoid large flat faces parallel to a side wall (rough when close to the wall)")
+
+    def draw(self, context):
+        col = self.layout.column(align=True)
+        col.label(text="Avoid")
+        col.prop(self, "avoid_up")
+        col.prop(self, "avoid_shallow")
+        col.prop(self, "avoid_wall")
+
+    def execute(self, context):
+        from .pack import orient
+        k = _mm_per_unit(context)
+        count = tuple(kind for kind, on in (('up', self.avoid_up), ('shallow', self.avoid_shallow),
+                                            ('wall', self.avoid_wall)) if on)
+        notes, clean = [], []
+
+        def turn(obj, dg):
+            n, a, H = _pq_faces(obj, dg, k)
+            if not len(a):
+                clean.append(obj.name)
+                return
+            R, before, after = orient.suggest(n, a, H, count)
+            b, c = orient.defect_counts(n, np.eye(3)), orient.defect_counts(n, R)
+            M = np.array(obj.matrix_world, dtype=np.float64)
+            _turn(obj, R, H / k + M[:3, 3])
+            words = [f"{name} {x} \u2192 {y}" for name, x, y in zip(("capillary", "stair-stepping", "wall"), b, c)
+                     if x or y]
+            notes.append(f"{obj.name}: " + (", ".join(words) if words else "no defects"))
+
+        n = self.run(context, turn)
+        for line in notes[:4]:
+            self.report({'INFO'}, line)
+        if clean:
+            self.report({'INFO'}, f"No large flat faces, left as they are: {', '.join(clean[:4])}"
+                        + (" ..." if len(clean) > 4 else ""))
+        self.report({'INFO'}, f"{n - len(clean)} part(s) turned")
+        return {'FINISHED'}
+
+
 # ---------------------------------------------------------------------------
 # snapping to the build volume
 # ---------------------------------------------------------------------------
@@ -543,7 +627,7 @@ def _sync_snap(scene, context):
         obj.matrix_world = Matrix.Identity(4)
 
 
-CLASSES = (BUCKETBUILDER_OT_drop_to_floor, BUCKETBUILDER_OT_minimize_box,
+CLASSES = (BUCKETBUILDER_OT_drop_to_floor, BUCKETBUILDER_OT_minimize_box, BUCKETBUILDER_OT_suggest_orientation,
            BUCKETBUILDER_OT_minimize_height, BUCKETBUILDER_OT_tilt_off_axis, BUCKETBUILDER_OT_align_to_plane)
 
 _keymaps = []
