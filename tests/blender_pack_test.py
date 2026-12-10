@@ -78,10 +78,10 @@ def main():
     st.clearance_mm = 3.0
     st.use_wall_clearance = True
     st.wall_clearance_mm = 5.0
-    check(pk.pack_gaps(st) == (3.0, 5.0), "the packer uses the checker's clearances", pk.pack_gaps(st))
+    check(pk.pack_gaps(st, margin=False) == (3.0, 5.0) and pk.pack_gaps(st) == (3.002, 5.002), "the packer uses the checker's clearances (+ 0.002 mm, #62)", pk.pack_gaps(st))
     st.use_clearance = False
     st.use_wall_clearance = False
-    check(pk.pack_gaps(st) == (3.0, 5.0), "the same ones when the checker doesn't warn (one setting each, 1.9.4)",
+    check(pk.pack_gaps(st, margin=False) == (3.0, 5.0), "the same ones when the checker doesn't warn (one setting each, 1.9.4)",
           pk.pack_gaps(st))
     st.pack_gap = 4.0                   # (the old names write the shared settings)
     st.pack_wall_gap = 6.0

@@ -19,6 +19,12 @@ before 1.6.4 are in `AGENTS.md` ("Working notes: state") and the GitHub releases
 * **Stair-Stepping Lines on by default**, and stair-stepping faces aren't filled while they show.
 * **Layer Density is sharp with Windows display scaling** (the picture was made for the Resolution Scale
   alone and enlarged when drawn).
+* **Fixed: the build check complained about a pack that had succeeded** ("5.00 mm apart" with Aim and
+  Clearance both 5 mm; #62): the packer let pairs through a hair under the clearance. The add-on now packs
+  to the checker's clearances + 0.002 mm, so every pair it calls clean is clean to the build check.
+* **Fixed: the quick box layout could put parts closer than the gap** (#62): the gap was kept on one side of
+  each box only; boxes placed on the other side came out as little as 0.08 mm apart.
+
 ## 1.9.3 (2026-12-10)
 
 * **Labels in Decal Press too:** with Decal Press 0.11 or later, location and rotation labels are listed

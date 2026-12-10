@@ -110,7 +110,7 @@ def step_local_check():
 def step_packer_tab():
     st = scene().bucket_builder
     st.clearance_mm = 4.0
-    check(bb.packing.pack_gaps(st) == (4.0, st.wall_clearance_mm), 'the packer uses the same Clearance')
+    check(bb.packing.pack_gaps(st, margin=False) == (4.0, st.wall_clearance_mm), 'the packer uses the same Clearance')
     st.pack_minutes = 10.0
     check(abs(st.pack_time - 600.0) < 1e-6, 'Time is in minutes (10 min = 600 s)', st.pack_time)
     undo_push('settings')

@@ -41,7 +41,7 @@ def metadata(context):
     from .packing import pack_gaps
     scene = context.scene
     st = props.settings(scene)
-    gap, wall = pack_gaps(st)
+    gap, wall = pack_gaps(st, margin=False)
     out = {
         'bb:printer': {'model': props.current_printer_name(st), 'volume_mm': [round(float(v), 3) for v in st.volume_size]},
         'bb:packing': {'clearance_mm': gap, 'wall_clearance_mm': wall, 'aim_mm': float(st.clearance_aim_mm),

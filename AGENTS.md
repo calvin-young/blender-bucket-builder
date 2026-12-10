@@ -38,6 +38,7 @@ Cursor and Gemini CLI read it directly.
     python3 tests/test_pack_multi.py    # several buckets per job (overflow), the Compare Layouts presets, about a minute
     python3 tests/test_labelcode.py      # location and rotation codes of dynamic labels
     python3 tests/test_pack_orient.py    # Suggest Orientation's search (pack/orient.py)
+    python3 tests/test_pack_margin.py    # packed to the clearance + PACK_MARGIN: never flagged by the build check (#62)
     python3.11 -m compileall -q bucket_builder   # still valid for Blender 4.2's Python
 
     # in Blender: install the add-on into the profile BLENDER_USER_RESOURCES points to,

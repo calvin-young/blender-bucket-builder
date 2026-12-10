@@ -159,6 +159,23 @@ def main():
             ok = v.ok
         check(ok, 'three tapered bowls up, down, up in a %g mm row, referee clean' % X)
 
+    # #62: no two boxes closer than the gap on every axis, on either side (the gap was kept on the
+    # + sides only: boxes placed on the - side of an earlier one came out 0.08 mm apart)
+    mix = synthetic.random_mix(11, 14, copies=8, fixed=False)
+    sm = Settings(gap=3.0, wall_gap=5.0)
+    cp = [(i, c) for i, p in enumerate(mix) for c in range(p.quantity)]
+    got = boxpack.pack(mix, cp, sm.pack_lo, sm.pack_hi, 3.0, 5.0)
+    worst = np.inf
+    if got is not None:
+        B = list(got['boxes'].values())
+        for x in range(len(B)):
+            for y in range(x + 1, len(B)):
+                (a0, d0), (a1, d1) = B[x], B[y]
+                sep = np.maximum(a1 - (a0 + d0), a0 - (a1 + d1)).max()
+                worst = min(worst, sep)
+    check(got is None or worst >= 3.0 - 1e-6, 'a mix of %d copies: every pair of boxes at least the gap apart (%s)'
+          % (len(cp), 'closest %.3f mm' % worst if got is not None else 'no box layout'))
+
 
 main()
 print()

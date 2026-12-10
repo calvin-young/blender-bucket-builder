@@ -18,6 +18,9 @@ FLOOR_INSET = 0.001     # mm placing tools keep above the floor, to be safe (the
                         # the checker passes contact with it
 PACK_INSET = 0.002      # mm the packer keeps off the side walls and the top: never exactly at one, so a placed
                         # part is inside by the bounds rule (core.world.INSIDE_MARGIN, 0.001 mm)
+PACK_MARGIN = 0.002     # mm the add-on packs beyond the checker's clearances: a pair packed at exactly the
+                        # clearance measured a hair under it and the build check called it too close
+                        # (the owner, 2026-12-10: Aim and Clearance both 5 mm; #62)
 
 
 @dataclass(eq=False)

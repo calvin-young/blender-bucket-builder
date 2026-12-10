@@ -189,7 +189,7 @@ def _extreme_points(items, lo, hi, gap, prefer):
     """items: [(copy key, kind)], largest first. Places each box at the lowest free extreme point
     (z, then y, then x) in the first turn of `prefer` order that fits. Returns ({key: 4 x 4}, top) or
     None if a copy is left over."""
-    placed = []                              # (min, max) of placed boxes, max grown by gap
+    placed = []                              # (min, max) of placed boxes
     points = [lo.copy()]
     out, boxes = {}, {}
     top = lo[2]
@@ -203,9 +203,12 @@ def _extreme_points(items, lo, hi, gap, prefer):
                 a, b = p, p + d
                 if np.any(b > hi + _EPS):
                     continue
-                if any(np.all(a < qb - _EPS) and np.all(b > qa - _EPS) for qa, qb in placed):
+                # (closer than the gap on every axis to a placed box: too close, on either side of
+                # it; #62: the gap was kept on the +x / +y / +z sides only, and boxes placed on the
+                # other side came out 0.08 mm apart)
+                if any(np.all(a < qb + gap - _EPS) and np.all(b > qa - gap + _EPS) for qa, qb in placed):
                     continue
-                placed.append((a, b + gap))
+                placed.append((a, b))
                 out[key] = _matrix(L, blo, a)
                 boxes[key] = (a.copy(), d)
                 top = max(top, float(b[2]))

@@ -87,13 +87,18 @@ def is_essential(o):
     return bool(o.bucket_builder_pack_essential or getattr(o.data, 'bucket_builder_pack_essential', False))
 
 
-def pack_gaps(st):
+def pack_gaps(st, margin=True):
     """(gap, wall gap) in mm for the packer: the checker's own clearances when
     they are on, so a pack the packer calls clean is clean to the checker too
     (the owner, 2026-11-19: 5 mm in the checker and 3 mm in the packer gave a
     'successful' pack full of clearance warnings); the packer's own values only
     when the checker does not check that distance."""
-    return float(st.clearance_mm), float(st.wall_clearance_mm)     # (one setting each since 1.9.4)
+    gap, wall = float(st.clearance_mm), float(st.wall_clearance_mm)     # (one setting each since 1.9.4)
+    # a hair more than asked (PACK_MARGIN): a pair packed at exactly the clearance can measure a few
+    # ten-thousandths under it, and the build check must never complain about a pack that succeeded
+    from .pack.problem import PACK_MARGIN
+    m = PACK_MARGIN if margin else 0.0
+    return gap + (m if gap > 0 else 0.0), wall + (m if wall > 0 else 0.0)
 
 
 def mm_per_unit(scene, objects):
