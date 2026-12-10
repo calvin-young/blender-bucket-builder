@@ -180,7 +180,9 @@ redo included) in a fresh profile with this checkout and the newest Decal Press 
 pass before a build; logs and screenshots in `/tmp/bb-journeys`. Journeys so far: `pack_copies` (9 linked
 copies of a socket-like stand-in, Pack From Scratch with Snap to Build Volume on, two buckets, box
 selection and snap target, undo/redo; about 2.5 minutes) and `labels` (Add Label with a click on a fresh
-Suzanne, Solid view with Texture color, from behind, a move, undo/redo). Add a journey for every bug the
+Suzanne, Solid view with Texture color, from behind, a move, undo/redo) and `labels_from_decal_press` (a
+rotation label from Decal Press's New Decal panel, listed and removed there, undo/redo, the choice without
+Bucket Builder; needs a Decal Press with label providers: `DP_ZIP=` until it is released). Add a journey for every bug the
 owner finds in the interface, reproduce it there first, then fix it.
 
 **Versions and tags:** every build handed to the owner gets a new version in

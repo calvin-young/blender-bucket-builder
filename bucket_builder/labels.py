@@ -818,7 +818,47 @@ _HANDLERS = (('depsgraph_update_post', _on_depsgraph), ('undo_post', _on_undo), 
              ('load_post', _on_load), ('save_pre', _on_save))
 
 
+class DecalPressProvider:
+    """Bucket Builder's labels as Decal Press sees them (Decal Press DECISIONS D-022): Decal Press lists
+    them with the part's decals and can place them from its own panel."""
+    API_VERSION = 1
+    title = "Bucket Builder"
+    url = "https://github.com/calvin-young/blender-bucket-builder/releases"
+    kinds = [(k, n, d) for k, n, d in SHOWS]
+
+    @staticmethod
+    def sample_text(kind, prefix=""):
+        return (prefix + LETTERS) if kind == 'ROTATION' else (prefix + DIGITS)
+
+    @staticmethod
+    def attach(context, obj, image, kind, prefix=""):
+        n = attach(context.scene, obj, image, prefix=prefix, shows=kind)
+        _meshes_cache[0] = 0.0
+        return n
+
+    @staticmethod
+    def describe(obj):
+        if obj is None or obj.type != 'MESH' or obj.data is None:
+            return None
+        lab = label_of(obj.data)
+        if lab is None:
+            return None
+        scene = bpy.context.scene
+        name = dict((k, n) for k, n, _d in SHOWS).get(lab.shows, "Label")
+        return {"kind": name + " label", "text": " / ".join(lines_of(scene, lab, obj)),
+                "copies": len(copies(scene, obj.data))}
+
+    @staticmethod
+    def remove(context, obj):
+        detach(context.scene, obj.data)
+        _meshes_cache[0] = 0.0
+
+
+PROVIDERS = "decal_press_label_providers"
+
+
 def register():
+    bpy.app.driver_namespace.setdefault(PROVIDERS, {})["bucket_builder"] = DecalPressProvider
     for cls in CLASSES:
         bpy.utils.register_class(cls)
     bpy.types.Mesh.bucket_builder_label = PointerProperty(type=BucketBuilderLabel)
@@ -829,6 +869,9 @@ def register():
 
 
 def unregister():
+    reg = bpy.app.driver_namespace.get(PROVIDERS)
+    if reg is not None and reg.get("bucket_builder") is DecalPressProvider:
+        del reg["bucket_builder"]
     for name, fn in _HANDLERS:
         lst = getattr(bpy.app.handlers, name)
         if fn in lst:

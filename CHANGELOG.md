@@ -3,6 +3,12 @@
 Versions are tagged `vX.Y.Z` on GitHub, each with a pre-release and its zip. Notes on versions
 before 1.6.4 are in `AGENTS.md` ("Working notes: state") and the GitHub releases.
 
+## Unreleased
+
+* **Labels in Decal Press too:** with Decal Press 0.11 or later, location and rotation labels are listed
+  with a part's decals in Decal Press's panel (Material tab, with a Remove button) and can be made there
+  (New Decal > Text > Label). Bucket Builder registers itself with Decal Press for this; neither needs the
+  other to load.
 ## 1.9.2 (2026-12-09)
 
 * **The quick first layout fits one more of a tapered part** (the owner's 6th socket): copies turned
