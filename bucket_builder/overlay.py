@@ -429,18 +429,25 @@ def _build_group(mon, pairs, oobs, walls, vol, shaders, hidden, staged=()):
     return g
 
 
+def pq_drawn(mon, only=None):
+    """The print-quality issues whose faces are shaded: not stair-stepping ones while its lines are
+    drawn (the lines say it, no fill: the owner, 2026-12-10), and in local view (``only``: the slots it
+    shows) only those of the parts it shows."""
+    issues = mon.pq_issues()
+    if getattr(props.settings(bpy.data.scenes.get(mon.scene_name) or bpy.context.scene), 'show_stairs', False):
+        issues = [q for q in issues if q.get('kind') != 'shallow']
+    if only is not None:
+        names = {mon.name_of(s) for s in only}
+        issues = [q for q in issues if q['a'] in names or (q['b'] and q['b'] in names)]
+    return issues
+
+
 def _pq_batch(mon, shaders, only=None):
     """One batch of every print-quality face of the last density evaluation (scene units), cached
     by the report's serial; None when there are none or they are hidden. ``only``: the slots a
     viewport in local view shows: the faces of other parts are left out (the owner, 2026-12-10:
     ghosts of hidden parts' defects beside the one shown)."""
-    issues = mon.pq_issues()
-    if getattr(props.settings(bpy.data.scenes.get(mon.scene_name) or bpy.context.scene), 'show_stairs', False):
-        # stair-stepping faces: the lines say it, no fill (the owner, 2026-12-10)
-        issues = [q for q in issues if q.get('kind') != 'shallow']
-    if only is not None:
-        names = {mon.name_of(s) for s in only}
-        issues = [q for q in issues if q['a'] in names or (q['b'] and q['b'] in names)]
+    issues = pq_drawn(mon, only)
     if not issues:
         return None
     key = (mon.scene_uid, mon.report.serial, mon.mm_per_unit, None if only is None else frozenset(only),

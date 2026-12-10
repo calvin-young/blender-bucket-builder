@@ -3,6 +3,22 @@
 Versions are tagged `vX.Y.Z` on GitHub, each with a pre-release and its zip. Notes on versions
 before 1.6.4 are in `AGENTS.md` ("Working notes: state") and the GitHub releases.
 
+## Unreleased
+
+* **One Clearance Between Parts and one Wall Gap** for the build check and the packer, shown in both tabs;
+  in Autopacking they sit together at the top (Clearance Between Parts, Aim For, Wall Gap). Wall Gap is
+  2 mm by default. Files from 1.9.3 keep the build check's values where they were set, otherwise the
+  packer's where it was the one using them; values left at their defaults take the new ones.
+* **The packer's Time is in minutes** (10 means ten minutes); files from 1.9.3 are converted.
+* **Local view** no longer shows the print-quality shading or stair lines of parts it hides.
+* **Parts staged wholly outside the bucket get no checks** (collisions, clearances, wall gap, mesh
+  warnings, print quality).
+* **Mesh warnings name flipped normals apart** from non-manifold edges, as the 3D Print Toolbox does (its
+  Bad Contiguous Edges); "non-manifold" now means edges of more than two faces only.
+* **Problems list:** one row per part and defect; a click on a print-quality row selects its part.
+* **Stair-Stepping Lines on by default**, and stair-stepping faces aren't filled while they show.
+* **Layer Density is sharp with Windows display scaling** (the picture was made for the Resolution Scale
+  alone and enlarged when drawn).
 ## 1.9.3 (2026-12-10)
 
 * **Labels in Decal Press too:** with Decal Press 0.11 or later, location and rotation labels are listed

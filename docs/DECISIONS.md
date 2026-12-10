@@ -689,6 +689,16 @@ bucket 1. Rule (Claude's): when the active object is among the selected parts, i
 when every selected part is in one bucket, that bucket becomes active; a selection across buckets
 changes nothing. Checked from a timer after each selection change (`buckets.follow_selection`).
 
+### One clearance, one wall gap (2026-12-10)
+
+The build check and the packer had a clearance and a wall gap each (the packer used the checker's when
+it checked them); the owner missed the packer's note and wants one setting each, in both tabs, wall gap
+2 mm by default. `clearance_mm` and `wall_clearance_mm` are the settings; `use_clearance` and
+`use_wall_clearance` only switch the warnings. `pack_gap`, `pack_wall_gap` and `pack_time` (seconds) are
+aliases for scripts. `props.migrate_settings` converts files from 1.9.3 once (`bb_settings_version` 2):
+an explicitly set checker value stays; otherwise the packer's value is taken where the packer was the
+one using it; values at their defaults take the new defaults (Claude's rule).
+
 ## Tried and abandoned
 
 **Hiding the snap wireframe**
