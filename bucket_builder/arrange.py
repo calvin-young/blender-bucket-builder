@@ -69,7 +69,7 @@ def _world_mesh(obj, depsgraph, triangles=False):
 
 
 from .pack.minbox import (_extremes, _hull, _directions, _basis, _min_rect, _frame,  # noqa: F401
-                          rotation_min_height, rotation_min_volume)
+                          rotation_min_height, rotation_min_volume, rotation_min_shadow)
 
 
 def flat_faces(points, tris, share=0.04, most=6):
@@ -119,12 +119,19 @@ def off_axis_angles(R, dirs):
     return np.arccos(np.clip(t.max(axis=2), -1.0, 1.0))
 
 
-def rotation_off_axis(dirs, area, target):
+def _single_axis_rotations():
+    """Tilts about X alone and about Y alone, -45 to 45 degrees in steps of half a degree."""
+    a = np.radians(np.arange(-45.0, 45.01, 0.5))
+    return np.array([_rot_x(t) for t in a] + [_rot_y(t) for t in a])
+
+
+def rotation_off_axis(dirs, area, target, axes=2):
     """A rotation that brings every large flat face at least ``target``
     radians away from the nearest axis (so from the layers and from the
     walls), the larger faces counting more; of the rotations that do that
-    best, the smallest turn."""
-    R = _rotations(np.random.default_rng(1), 6000)
+    best, the smallest turn. ``axes`` 1: a tilt about one axis only (X or Y),
+    which keeps the part square to the other walls."""
+    R = _single_axis_rotations() if axes == 1 else _rotations(np.random.default_rng(1), 6000)
     ang = off_axis_angles(R, dirs)
     w = area / area.sum()
     score = (np.minimum(ang, target) / target) @ w
@@ -278,6 +285,47 @@ class BUCKETBUILDER_OT_minimize_height(_PartsOperator, Operator):
         return {'FINISHED'}
 
 
+class BUCKETBUILDER_OT_minimize_shadow(_PartsOperator, Operator):
+    """Turn each selected part so that it covers the least floor seen from above (the smallest shadow), standing on its flattest side"""
+    bl_idname = "bucketbuilder.minimize_shadow"
+    bl_label = "Minimize Shadow"
+
+    def execute(self, context):
+        def turn(obj, dg):
+            pts, _ = _world_mesh(obj, dg)
+            _turn(obj, rotation_min_shadow(pts), pts)
+
+        n = self.run(context, turn)
+        self.report({'INFO'}, f"{n} part(s) turned to their smallest shadow")
+        return {'FINISHED'}
+
+
+class BUCKETBUILDER_OT_center_on_floor(_PartsOperator, Operator):
+    """Move the selected parts together to the middle of the active bucket's floor (centered in X and Y, resting on the floor), keeping how they sit to each other"""
+    bl_idname = "bucketbuilder.center_on_floor"
+    bl_label = "Center on Bucket Floor"
+
+    def execute(self, context):
+        from .pack.problem import FLOOR_INSET
+        lo, hi = volume_box(context)
+        floor = float(lo[2]) + FLOOR_INSET / _mm_per_unit(context)
+        dg = context.evaluated_depsgraph_get()
+        parts = _parts(context)
+        pts = [p for p in (_world_mesh(o, dg)[0] for o in parts) if len(p)]
+        if not pts:
+            return {'CANCELLED'}
+        allp = np.concatenate(pts)
+        a, b = allp.min(axis=0), allp.max(axis=0)
+        move = Vector((float(0.5 * (lo[0] + hi[0]) - 0.5 * (a[0] + b[0])),
+                       float(0.5 * (lo[1] + hi[1]) - 0.5 * (a[1] + b[1])), float(floor - a[2])))
+        moving = set(parts)
+        for o in parts:
+            if o.parent not in moving:               # (children move with their parent)
+                o.matrix_world = Matrix.Translation(move) @ o.matrix_world
+        self.report({'INFO'}, f"{len(parts)} part(s) centered on the bucket floor")
+        return {'FINISHED'}
+
+
 class BUCKETBUILDER_OT_tilt_off_axis(_PartsOperator, Operator):
     """Turn each selected part so that its large flat faces are not parallel to the layers or to the walls, which avoids stair-stepping on them"""
     bl_idname = "bucketbuilder.tilt_off_axis"
@@ -286,6 +334,11 @@ class BUCKETBUILDER_OT_tilt_off_axis(_PartsOperator, Operator):
     angle: FloatProperty(
         name="Angle", description="How far every large flat face should be from the nearest axis",
         default=math.radians(20.0), min=math.radians(1.0), max=math.radians(45.0), subtype='ANGLE')
+    axes: bpy.props.EnumProperty(
+        name="Tilt About", default='TWO',
+        items=(('ONE', "One Axis", "Tilt about X or Y alone: the part stays square to two walls"),
+               ('TWO', "Two Axes", "Tilt about X and Y together: every large face can be off axis")),
+        description="Tilt about one axis or two (the owner, 2026-12-10)")
 
     def execute(self, context):
         flat = []
@@ -296,7 +349,7 @@ class BUCKETBUILDER_OT_tilt_off_axis(_PartsOperator, Operator):
             if not len(dirs):
                 flat.append(obj.name)
                 return
-            R, _ = rotation_off_axis(dirs, area, self.angle)
+            R, _ = rotation_off_axis(dirs, area, self.angle, 1 if self.axes == 'ONE' else 2)
             _turn(obj, R, pts)
 
         n = self.run(context, turn) - len(flat)
@@ -627,7 +680,8 @@ def _sync_snap(scene, context):
         obj.matrix_world = Matrix.Identity(4)
 
 
-CLASSES = (BUCKETBUILDER_OT_drop_to_floor, BUCKETBUILDER_OT_minimize_box, BUCKETBUILDER_OT_suggest_orientation,
+CLASSES = (BUCKETBUILDER_OT_drop_to_floor, BUCKETBUILDER_OT_minimize_box, BUCKETBUILDER_OT_minimize_shadow,
+           BUCKETBUILDER_OT_center_on_floor, BUCKETBUILDER_OT_suggest_orientation,
            BUCKETBUILDER_OT_minimize_height, BUCKETBUILDER_OT_tilt_off_axis, BUCKETBUILDER_OT_align_to_plane)
 
 _keymaps = []

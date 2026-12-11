@@ -438,8 +438,10 @@ class BUCKETBUILDER_PT_volume(_Base, Panel):
         sub = col.column(align=True)
         sub.active = st.show_volume
         sub.prop(st, "snap_to_volume")          # (also in Manual Packing: the owner, 2026-11-23)
-        col = body.column()
-        col.active = st.use_volume
+        # Wall Gap grays out only with the volume hidden: the packer keeps it whatever the build check
+        # does (the owner, 2026-12-10)
+        col = layout.column()
+        col.active = st.show_volume
         _limit(col, st, "use_wall_clearance", "wall_clearance_mm")
         # (the size and placement of the volume are edited in the printer's own dialog: + and the pencil)
 
@@ -909,10 +911,12 @@ class BUCKETBUILDER_PT_arrange(_Base, Panel):
         st = props.settings(context.scene)
         col = layout.column(align=True)
         col.operator("bucketbuilder.drop_to_floor", icon='TRIA_DOWN_BAR')
+        col.operator("bucketbuilder.center_on_floor", icon='PIVOT_BOUNDBOX')
         col = layout.column(align=True)
         col.label(text="Orient")
         col.operator("bucketbuilder.minimize_box", icon='SHADING_BBOX')
         col.operator("bucketbuilder.minimize_height", icon='SORT_DESC')
+        col.operator("bucketbuilder.minimize_shadow", icon='SNAP_FACE')
         col.operator("bucketbuilder.tilt_off_axis", icon='DRIVER_ROTATIONAL_DIFFERENCE')
         col.operator("bucketbuilder.align_to_plane", icon='EYEDROPPER')
         col.operator("bucketbuilder.suggest_orientation", icon='LIGHT_SUN')

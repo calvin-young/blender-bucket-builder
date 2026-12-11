@@ -364,6 +364,41 @@ def rotation_min_height(points):
     return F
 
 
+def shadow_areas(dirs, nrm, area):
+    """The area of a convex hull's shadow (its projection) along each direction: for a convex body,
+    half the sum over its faces of |n . d| times the face's area. (k,) for dirs (k, 3)."""
+    return 0.5 * np.abs(np.asarray(dirs, float) @ np.asarray(nrm, float).T) @ np.asarray(area, float)
+
+
+def _sphere(n):
+    """n directions spread evenly over the sphere (a Fibonacci lattice)."""
+    i = np.arange(n) + 0.5
+    z = 1.0 - 2.0 * i / n
+    r = np.sqrt(np.maximum(0.0, 1.0 - z * z))
+    t = math.pi * (3.0 - math.sqrt(5.0)) * i
+    return np.stack([r * np.cos(t), r * np.sin(t), z], axis=1)
+
+
+def rotation_min_shadow(points, samples=4000):
+    """A rotation (3, 3) that gives the part the smallest footprint seen from above (its shadow on the
+    floor): the direction along which its hull's projection is smallest turned upright, of its two
+    sides the one with more flat area to stand on facing down, and the footprint turned to its
+    smallest rectangle. Tried over the hull's face normals and an even spread of directions."""
+    hv, nrm, area = hull(points)
+    cand = np.concatenate([nrm, _sphere(samples)])
+    k = int(np.argmin(shadow_areas(cand, nrm, area)))
+    n = cand[k] / np.linalg.norm(cand[k])
+    # stand on the side with more area facing down (within about 8 degrees)
+    up = float(area[nrm @ n > 0.99].sum())
+    down = float(area[nrm @ n < -0.99].sum())
+    if up > down:
+        n = -n
+    F = _frame(n, hv)
+    F[2] = -n                     # (that side down)
+    F[1] = np.cross(F[2], F[0])
+    return F
+
+
 _CACHE = {}
 _CACHE_SIZE = 16
 
