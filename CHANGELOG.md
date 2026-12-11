@@ -3,7 +3,7 @@
 Versions are tagged `vX.Y.Z` on GitHub, each with a pre-release and its zip. Notes on versions
 before 1.6.4 are in `AGENTS.md` ("Working notes: state") and the GitHub releases.
 
-## 1.10.0 (2026-12-11)
+## Unreleased
 
 * **Part Quality at 100 % now turns parts to avoid defects** (the owner saw nothing tilt): a 50 x 50 mm face
   with a defect of its turn (pointing up, stair-stepping, the material rules below) now costs 50 mm of
@@ -20,6 +20,8 @@ before 1.6.4 are in `AGENTS.md` ("Working notes: state") and the GitHub releases
   third of the outer surface) are turned to their smallest box and tilted about one axis; only if that
   leaves a defect, or for organic parts, does it turn about any axis. The report names the shape and the way.
   It has checkboxes for the two material rules and Prefer Faces Down.
+
+## 1.10.0 (2026-12-11)
 * **Part Quality**, a pane of its own beside Build Volume and Collision Detection: *Evaluate Part Quality*
   (its own switch; scenes that had print-quality notes on keep them), *Show* the defects to list and draw
   (Capillary Defect, Stair-Stepping, Elephant Skin, Wall Elephant Skin), Stair-Stepping Lines with Visible
