@@ -158,3 +158,24 @@ def render(res, picked, st):
             return None
         out[name] = px
     return out
+
+
+def _restyle_now():
+    """Draw the Layer Density pictures again at the size the panels have now (from a timer)."""
+    try:
+        import bpy
+        from . import icons, monitor, props
+        for scene in bpy.data.scenes:
+            mon = monitor.get(scene)
+            if mon is not None and mon.report.restyle(props.settings(scene)):
+                icons.set_profile(mon.report.pixels)
+        monitor.tag_redraw_all()
+    except Exception as ex:                             # noqa: BLE001  (never raise into Blender)
+        print("Bucket Builder: plot:", ex)
+    return None
+
+
+def restyle_soon():
+    import bpy
+    if not bpy.app.timers.is_registered(_restyle_now):
+        bpy.app.timers.register(_restyle_now, first_interval=0.0)

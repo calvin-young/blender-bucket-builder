@@ -613,6 +613,10 @@ def draw_density_figure(layout, res, scale, st):
         pixels = (rep.pixels or {}).get(name)
     except Exception:
         pass
+    if pixels is not None and pixels.shape[0] != figure.sizes().get(name, pixels.shape[0]):
+        # the panel's width changed: make the picture again at the new width, right away, outside
+        # the draw (so it is drawn 1:1, never rescaled: the owner, 2026-12-10)
+        figure.restyle_soon()
     row = layout.row()
     row.alignment = 'CENTER'
     row.template_icon(icon_value=value, scale=figure.icon_scale(pixels.shape[0]) if pixels is not None else scale)

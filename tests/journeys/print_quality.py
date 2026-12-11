@@ -107,6 +107,24 @@ def step_local_check():
     return 0.5
 
 
+def step_defects():
+    st = scene().bucket_builder
+    st.pq_show = {'up', 'close', 'wall'}               # (Stair-Stepping unticked in Part Quality > Show)
+    return 0.6
+
+
+def step_defects_after():
+    st = scene().bucket_builder
+    check(not [p for p in pq_rows() if p['pq'] == 'Stair-Stepping'], 'an unticked defect is not listed')
+    st.pq_show = {'up', 'shallow', 'close', 'wall'}
+    # stair lines are hidden where the viewport clips (Crosscut's section, Alt+B)
+    import numpy as np
+    pos = np.array([[0, 0, 0], [1, 0, 0], [0, 0, 5], [1, 0, 5]], np.float32)
+    kept = overlay._clip_segments(pos, np.array([[0.0, 0.0, -1.0, 2.0]]))      # keep z <= 2
+    check(len(kept) == 2 and kept[:, 2].max() == 0.0, 'stair lines past a clipping plane are dropped')
+    return 0.6
+
+
 def step_packer_tab():
     st = scene().bucket_builder
     st.clearance_mm = 4.0
@@ -131,4 +149,4 @@ def step_end():
     return 0.2
 
 
-run([step_setup, step_rows, step_click, step_local, step_local_check, step_packer_tab, step_undo, step_end])
+run([step_setup, step_rows, step_click, step_local, step_local_check, step_defects, step_defects_after, step_packer_tab, step_undo, step_end])
