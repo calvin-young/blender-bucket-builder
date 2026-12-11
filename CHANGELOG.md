@@ -3,7 +3,7 @@
 Versions are tagged `vX.Y.Z` on GitHub, each with a pre-release and its zip. Notes on versions
 before 1.6.4 are in `AGENTS.md` ("Working notes: state") and the GitHub releases.
 
-## Unreleased
+## 1.10.0 (2026-12-11)
 
 * **Part Quality**, a pane of its own beside Build Volume and Collision Detection: *Evaluate Part Quality*
   (its own switch; scenes that had print-quality notes on keep them), *Show* the defects to list and draw
