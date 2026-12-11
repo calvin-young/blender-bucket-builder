@@ -329,7 +329,6 @@ class BUCKETBUILDER_PT_quality(_Base, Panel):
     def draw(self, context):
         # its own pane, beside the build volume and collisions: the switch, which defects are shown,
         # the stair lines, the thresholds (the owner, 2026-12-10)
-        from .pack import pq_rules
         layout = self.layout
         st = props.settings(context.scene)
         _big(layout, st, "check_quality", "Evaluate Part Quality")
@@ -349,16 +348,24 @@ class BUCKETBUILDER_PT_quality(_Base, Panel):
         sub = col.row(align=True)
         sub.active = st.show_stairs and 'shallow' in st.pq_show
         sub.prop(st, "stair_spacing_mm")
+        col = body.column(align=True)
+        col.label(text="Material and Mode")
+        col.prop(st, "pq_pa12w")
+        col.prop(st, "pq_5200_balanced")
+        col.prop(st, "pq_prefer_down")
         header, sub = body.panel("bucketbuilder_pq_thresholds", default_closed=True)
         header.label(text="Thresholds")
         if sub is not None:
             col = sub.column(align=True)
-            for text in ("Capillary Defect: within %g\u00b0 of facing up" % pq_rules.CAPILLARY_DEG,
-                         "Stair-Stepping: up to %g\u00b0 off the layers" % pq_rules.STAIR_DEG,
-                         "Elephant Skin: closer than %g mm (parallel within %g\u00b0)" % (
-                             pq_rules.NEAR_TIGHT_MM, pq_rules.PARALLEL_TIGHT_DEG),
-                         "Faces count from %g mm\u00b2" % pq_rules.MIN_AREA_MM2):
-                col.label(text=text)
+            col.use_property_split = True
+            col.use_property_decorate = False
+            col.prop(st, "pq_capillary_deg", text="Capillary Defect \u00b0")
+            col.prop(st, "pq_stair_deg", text="Stair-Stepping \u00b0")
+            col.prop(st, "pq_near_mm", text="Elephant Skin mm")
+            col.prop(st, "pq_min_area_mm2", text="Large Faces mm\u00b2")
+            sub2 = col.row()
+            sub2.active = st.pq_5200_balanced
+            sub2.prop(st, "pq_vertical_deg", text="Vertical Face \u00b0")
 
 
 class BUCKETBUILDER_PT_collisions(_Base, Panel):

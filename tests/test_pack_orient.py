@@ -49,6 +49,24 @@ def main():
     ball = synthetic.sphere(20.0)
     f, H, R, b, a = run(ball)
     check(len(f) == 0 and np.allclose(R, np.eye(3)), 'a ball has no large flat faces: left as it is')
+    # the shape decides the search (the owner, 2026-12-10: prismatic parts are boxed, then tilted about
+    # one axis): plates and prismatic parts by their smallest box, organic ones freely
+    for name, mesh, want in (('plate', plate, 'plate'), ('cube', cube, 'prismatic'), ('ball', synthetic.sphere(20.0), 'organic'),
+                             ('bowl', synthetic.ribbed_bowl(60.0, 40.0, 90.0), 'prismatic')):
+        f = quality.flat_faces(mesh.verts, mesh.tris, np.eye(3))
+        H = minbox.hull(mesh.verts)[0]
+        info = {}
+        orient.suggest(f.n, f.area, H, info=info)
+        check(info.get('shape') == (want if len(f) else 'organic'), '%s: %s, %s' % (name, info.get('shape'), info.get('how')))
+    # the material and mode rules
+    f, H, R, b, a = run(plate, count=('up', 'shallow', 'wall', 'vertical'))
+    N = f.n @ R.T
+    check(not a.any() and np.abs(N[:, 2]).max() < 0.99 and np.abs(N[:, 2]).min() > np.sin(np.radians(10.0)),
+          '5200 Balanced: the plate is neither flat, nor a few degrees off, nor vertical')
+    slab = synthetic.box(120.0, 10.0, 80.0)          # (standing, its large faces facing +-Y)
+    f, H, R, b, a = run(slab, A=orient._rot(2, np.radians(90.0)), count=('up', 'shallow', 'side_x'))
+    N = f.n @ R.T
+    check(b[3] > 0 and a[3] == 0, 'PA12W: a slab facing +-X is turned (%s)' % np.round(N, 2).tolist())
     print()
     if FAILS:
         print('FAILED: %d' % len(FAILS))

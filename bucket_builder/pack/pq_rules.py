@@ -50,6 +50,13 @@ MIN_AREA_MM2 = _VALUES['MIN_AREA_MM2']
 STEP_CHANGE = _VALUES['STEP_CHANGE_PCT'] / 100.0
 STEP_WINDOW_MM = _VALUES['STEP_WINDOW_MM']
 
+VERTICAL_DEG = 10.0     # 5200 Balanced mode (PQ-16): a large flat face this close to vertical shows; about
+                        # 10 degrees off vertical is the way out (the owner, 2026-12-10)
+VERTICAL_SIN = math.sin(math.radians(VERTICAL_DEG))
+SIDE_X_COS = math.cos(math.radians(30.0))   # PA12W (PQ-17): a large vertical face within 30 degrees of facing
+                        # +-X may show tiger striping; facing +-Y or tilted off vertical is better (the owner,
+                        # 2026-12-10; the 30 degrees are Claude's guess, to confirm)
+
 FACE_NEAR_MM = NEAR_TIGHT_MM            # the farthest any two faces (or a face and a wall) can count
 WALL_COS = math.cos(math.radians(PARALLEL_LOOSE_DEG))     # within this of parallel to a wall: may count
 FACING_COS = -math.cos(math.radians(PARALLEL_LOOSE_DEG))  # within this of facing each other: may count
@@ -80,6 +87,57 @@ DEFECTS = {
               "Both faces come out wrinkled and rough. Move or turn one of the parts so the faces are "
               "farther apart or no longer parallel."),
 }
+
+
+DEFECTS['vertical'] = ('PQ-16', "Vertical Face (5200 Balanced)",
+                       "A large flat face stands within %g degrees of vertical" % VERTICAL_DEG,
+                       "In the 5200's Balanced mode large vertical faces show. Tilt the part so the face is "
+                       "about 10 degrees off vertical (neither flat, nor a few degrees off flat).")
+DEFECTS['side_x'] = ('PQ-17', "Tiger Striping (PA12W)",
+                     "A large vertical flat face faces +X or -X",
+                     "In PA12W such faces can show stripes. Turn the part so the face faces +Y or -Y, or "
+                     "tilt it off vertical.")
+EXTRA_KINDS = ('vertical', 'side_x')     # defects that count only when their checkbox is on
+EXTRA_ON = ()                            # those switched on (configure(extra=...))
+SERIAL = 0                               # goes up with every configure(): what was found before is stale
+
+
+def configure(capillary_deg=None, stair_deg=None, near_mm=None, min_area_mm2=None, vertical_deg=None, extra=None):
+    """Change the thresholds (Part Quality > Thresholds; the owner, 2026-12-10): every module that
+    reads them (quality, orient, the packer) sees the new values. None leaves one as it is."""
+    global CAPILLARY_DEG, STAIR_DEG, NEAR_TIGHT_MM, MIN_AREA_MM2, VERTICAL_DEG
+    global CAPILLARY_COS, STAIR_COS, FACE_NEAR_MM, VERTICAL_SIN, EXTRA_ON, SERIAL
+    old = current()
+    if capillary_deg is not None:
+        CAPILLARY_DEG = float(capillary_deg)
+    if stair_deg is not None:
+        STAIR_DEG = max(float(stair_deg), CAPILLARY_DEG)
+    if near_mm is not None:
+        NEAR_TIGHT_MM = float(near_mm)
+    if min_area_mm2 is not None:
+        MIN_AREA_MM2 = float(min_area_mm2)
+    if vertical_deg is not None:
+        VERTICAL_DEG = float(vertical_deg)
+    if extra is not None:
+        EXTRA_ON = tuple(k for k in EXTRA_KINDS if k in extra)
+    CAPILLARY_COS = math.cos(math.radians(CAPILLARY_DEG))
+    STAIR_COS = math.cos(math.radians(STAIR_DEG))
+    FACE_NEAR_MM = NEAR_TIGHT_MM
+    VERTICAL_SIN = math.sin(math.radians(VERTICAL_DEG))
+    from . import quality
+    quality.MIN_AREA = quality.WALL_MIN_AREA = MIN_AREA_MM2
+    quality.NEAR = FACE_NEAR_MM
+    quality.WALL_NEAR = NEAR_TIGHT_MM
+    quality.TOP_COS = CAPILLARY_COS
+    quality.STAIR_COS = STAIR_COS
+    if current() != old:
+        SERIAL += 1
+
+
+def current():
+    """The thresholds configure() takes, as they are now."""
+    return dict(capillary_deg=CAPILLARY_DEG, stair_deg=STAIR_DEG, near_mm=NEAR_TIGHT_MM,
+                min_area_mm2=MIN_AREA_MM2, vertical_deg=VERTICAL_DEG, extra=EXTRA_ON)
 
 
 def defect_name(kind):

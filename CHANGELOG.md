@@ -5,6 +5,21 @@ before 1.6.4 are in `AGENTS.md` ("Working notes: state") and the GitHub releases
 
 ## 1.10.0 (2026-12-11)
 
+* **Part Quality at 100 % now turns parts to avoid defects** (the owner saw nothing tilt): a 50 x 50 mm face
+  with a defect of its turn (pointing up, stair-stepping, the material rules below) now costs 50 mm of
+  height at 100 % (2 mm before; nothing at 50 %), stair-stepping counts in the packer's score, freely
+  turning parts also get Suggest Orientation's turn (which may tilt off axis), the lowest possible height
+  no longer ends the search while a defect remains, and the box layout is compared with its defects counted.
+* **Material and mode rules** (Part Quality): Avoid Side-Facing Flat Surfaces (PA12W, Tiger Striping: large
+  vertical faces facing +-X) and Avoid Large Flat Vertical Surfaces (5200 Balanced, Vertical Face: large
+  faces within 10 degrees of vertical). Off by default; the packer, the Problems list and Suggest Orientation
+  all count them when on. Prefer Faces Down: among turns with the same defects, large flat faces down.
+* **The Part Quality thresholds are editable** (Capillary Defect, Stair-Stepping, Elephant Skin distance,
+  large-face area, Vertical Face), and the packer uses them too.
+* **Suggest Orientation looks at the part's shape**: plates and prismatic parts (large flat faces over a
+  third of the outer surface) are turned to their smallest box and tilted about one axis; only if that
+  leaves a defect, or for organic parts, does it turn about any axis. The report names the shape and the way.
+  It has checkboxes for the two material rules and Prefer Faces Down.
 * **Part Quality**, a pane of its own beside Build Volume and Collision Detection: *Evaluate Part Quality*
   (its own switch; scenes that had print-quality notes on keep them), *Show* the defects to list and draw
   (Capillary Defect, Stair-Stepping, Elephant Skin, Wall Elephant Skin), Stair-Stepping Lines with Visible

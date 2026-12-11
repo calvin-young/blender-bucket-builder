@@ -123,6 +123,9 @@ class Job:
                  start=None, max_iterations=None, workers=None):
         self.parts = parts
         self.s = settings
+        if getattr(settings, 'pq_thresholds', None):
+            from . import pq_rules
+            pq_rules.configure(**settings.pq_thresholds)        # (here too: the worker processes)
         self.locked = list(locked)
         self.preset = settings.preset if preset is None else preset
         self._cancel = False
@@ -405,6 +408,13 @@ class Job:
                 work.close()        # (the search is only a second opinion here, and may run long)
                 return
 
+    def _stacks_cost(self):
+        """The box or stack layout's quality cost (mm), worked out once per layout."""
+        st = self._stacks
+        if 'pose_cost' not in st:
+            st['pose_cost'] = self._matrices_pose_cost(st['M'])
+        return st['pose_cost']
+
     def _stacks_all(self):
         st = getattr(self, '_stacks', None)
         return st is not None and len(st['M']) >= len(self.copies)
@@ -618,12 +628,13 @@ class Job:
         return c
 
     def _top_area(self, lay):
-        """Area of the large flat faces of lay's parts that face up (PQ-07)."""
+        """Area of the large flat faces of lay's parts with a defect of their turn alone (PQ-07, PQ-09 and
+        the material rules that are on)."""
         from . import quality
         a = 0.0
         for (i, c), r in lay.recs.items():
             if r[0] != 'pin':
-                a += quality.top_area(self._faces(i, r[0]))[1]
+                a += quality.pose_defects(self._faces(i, r[0]), self.s.pq_extra)[1]
         return a
 
     def _warm_faces(self):
@@ -670,6 +681,40 @@ class Job:
             if len(extra) > n0:
                 self._extra[i] = extra
                 self.g.add_orientations(i, extra)
+
+    def _quality_turns(self):
+        """With Part Quality over 50 %, each freely turning part with large flat faces also gets the
+        turn Suggest Orientation would give it (pack/orient.py: its smallest box tilted about one axis,
+        or freer) and that turn's quarter turns about the vertical, when those leave fewer defects than
+        its own orientations: the packer's set held only the 24 axis-aligned ones, so at 100 % nothing
+        could tilt off axis (the owner, 2026-12-10)."""
+        if not (self.s.flat_rules and self.s.flat_top_weight):
+            return
+        from . import orient, quality
+        count = ('up', 'shallow') + tuple(self.s.pq_extra or ())
+        fam = self._in_family()
+        for i, part in enumerate(self.parts):
+            if part.mode != 'free' or i in self._too_large or i in fam:
+                continue
+            f = self._faces(i, 0)
+            if f is None:
+                continue
+            A0 = np.asarray(self.g.orients(i)[0], float)
+            if min(quality.pose_defects(self._faces(i, k), self.s.pq_extra)[1]
+                   for k in range(len(self.g.orients(i)))) <= 0.0:
+                continue                                  # (one of its own turns is already clean)
+            H = extreme_points(part.mesh) @ A0.T
+            R, before, after = orient.suggest(f.n, f.area, H, count)
+            w = np.array([1.0 if k in count else 0.0 for k in orient.KINDS])
+            if float(after @ w) >= float(before @ w):
+                continue
+            extra = list(self._extra.get(i, []))
+            for q in range(4):
+                extra.append(_axis_rot(2, 90.0 * q) @ R @ A0)
+            self._extra[i] = extra
+            self.g.add_orientations(i, extra)
+            self.log.append('%6.1f s  quality    %s: a turn with %.0f mm2 of defects instead of %.0f'
+                            % (self.elapsed, part.name, float(after @ w), float(before @ w)))
 
     def _meets_cap(self, b):
         """Whether bucket b is within the density limit as it is, over the
@@ -738,7 +783,25 @@ class Job:
             return False
         if any(q not in self.best and q[0] not in self._too_large for q in self.copies):
             return False
-        return self._best_height() <= self._lb + self.s.h
+        if self._best_height() > self._lb + self.s.h:
+            return False
+        # (the lowest height is not the end while a part could still turn its defects away: at high
+        # Part Quality a defect costs more than the height, the owner, 2026-12-10)
+        return not (self.s.flat_rules and self.s.flat_top_weight and self._recs_pose_cost(self.best) > 0)
+
+    def _recs_pose_cost(self, recs):
+        """The pose part of the quality score (mm) of a layout's records {(part, copy): (orientation, cell)}."""
+        if not (self.s.flat_rules and (self.s.flat_top_weight or self.s.pq_prefer_down)):
+            return 0.0
+        return sum(self._pose_penalty(i, r[0]) for (i, c), r in recs.items() if r[0] != 'pin')
+
+    def _matrices_pose_cost(self, Ms):
+        """The same for a layout given as matrices {(part, copy): 4 x 4} (the box pass, the stacks)."""
+        from . import quality
+        if not (self.s.flat_rules and self.s.flat_top_weight):
+            return 0.0
+        return sum(self.s.flat_top_weight * quality.pose_defects(self._faces_at(i, M[:3, :3]), self.s.pq_extra)[1]
+                   for (i, c), M in Ms.items())
 
     # ------------------------------------------------------------ building
     def _used(self, lay):
@@ -1338,13 +1401,17 @@ class Job:
         return Layout(self.g, self.locked, self.pin, self._faces if self.s.flat_rules else None)
 
     def _pose_penalty(self, i, k):
-        """Greedy's extra score for part i in orientation k: its large flat
-        faces facing up (faces by a wall depend on where it goes: _wall_cost)."""
+        """Greedy's extra score for part i in orientation k: its large flat faces with a defect of
+        the turn alone (pointing up, stair-stepping, the material rules that are on; faces by a wall
+        depend on where it goes: _wall_cost)."""
         from . import quality
         f = self._faces(i, k)
-        if f is None or not self.s.flat_top_weight:
+        if f is None or not (self.s.flat_top_weight or self.s.pq_prefer_down):
             return 0.0
-        return self.s.flat_top_weight * quality.top_area(f)[1]
+        c = self.s.flat_top_weight * quality.pose_defects(f, self.s.pq_extra)[1]
+        if self.s.pq_prefer_down:
+            c += self.s.pq_prefer_down * float(f.area[f.n[:, 2] > 0.5].sum())
+        return c
 
     def _wall_info(self, i, k):
         """The large flat faces of part i in orientation k nearly parallel to a side wall, as
@@ -1535,6 +1602,7 @@ class Job:
         self.cur = self._fresh()
         self._lb = self.lower_bound()
         self._wall_turns()
+        self._quality_turns()
         if self.start:
             note = self._jiggle_start()
             left = self._load(self.cur, self.start)
@@ -1731,7 +1799,7 @@ class Job:
             free = [i for i, part in enumerate(self.parts)
                     if part.mode == 'free' and i not in self._too_large and i not in fam]
             keep = 1 if len(free) >= self.FIRST_MANY else self.FIRST_PER_SHAPE
-            if len(free) < self.FIRST_MANY and os.environ.get('BB_FIRST_TURNS') != '1':
+            if len(free) < self.FIRST_MANY and os.environ.get('BB_FIRST_TURNS') != '1' and not self.s.flat_top_weight:
                 # a few kinds of free parts: each in its flattest orientation first (the staged
                 # first layout below; huge-and-tiny 18.7 -> 5.7 s, mix-a 20.7 -> 5.5 s, bureau-day
                 # 67 -> 55 mm, same final layouts); many one-offs keep one per shape, which
@@ -1767,7 +1835,7 @@ class Job:
             # 2026-12-03: many builds fit without turning anything, and he wants to see that
             # soon); its turns come in the runs after the first layout (all turns, probes).
             # BB_FIRST_TURNS=1 gives the old first layout (docs/PACKER_HOW_IT_WORKS.md).
-            if os.environ.get('BB_FIRST_TURNS') != '1':
+            if os.environ.get('BB_FIRST_TURNS') != '1' and not self.s.flat_top_weight:
                 b = self.cur.bucket
                 for i, part in enumerate(self.parts):
                     if part.mode != 'z' or i in self._too_large or i in fam or len(self.g.orients(i)) < 2:
@@ -1839,7 +1907,9 @@ class Job:
         res = Result()
         st = getattr(self, '_stacks', None)
         if st is not None and (self.best is None or self.cur is None or len(st['M']) > len(self.best)
-                               or (len(st['M']) == len(self.best) and st['height'] < self._best_height())):
+                               or (len(st['M']) == len(self.best)
+                                   and st['height'] + self._stacks_cost() < self._best_height()
+                                   + self._recs_pose_cost(self.best))):
             for (i, c), M in sorted(st['M'].items()):
                 # (stopped: a part whose orientations were never needed is not given them now, which
                 # takes a second for many different free parts; -1 is a valid answer)
@@ -2202,6 +2272,7 @@ class Job:
         self.cur = self._fresh()
         self._lb = self.lower_bound()
         self._wall_turns()
+        self._quality_turns()
         self._lattice_skip = set(self._lattice_parts())
         lattice_first = self._lattice_wanted
         # what the probes will be: each part with copies, tallest orientations first

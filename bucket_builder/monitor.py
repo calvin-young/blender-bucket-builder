@@ -1349,6 +1349,7 @@ class Monitor:
             self._mesh_cache = None
             sync_rows(self)
             changed = True
+        props.apply_pq(st)                       # (thresholds and material rules: Part Quality)
         show_pq = bool(getattr(st, 'check_quality', False))
         kinds = set(getattr(st, 'pq_show', ()) or ())
         if show_pq != self.show_pq or kinds != getattr(self, 'pq_kinds', None):

@@ -406,6 +406,17 @@ class BUCKETBUILDER_OT_suggest_orientation(_PartsOperator, Operator):
     avoid_wall: BoolProperty(
         name="Wall Elephant Skin", default=True,
         description="Avoid large flat faces parallel to a side wall (rough when close to the wall)")
+    avoid_side_x: BoolProperty(
+        name="Tiger Striping (PA12W)", default=False,
+        description="Avoid large vertical flat faces facing +X or -X (PA12W). On by default when Part Quality's "
+                    "PA12W rule is on")
+    avoid_vertical: BoolProperty(
+        name="Vertical Face (5200 Balanced)", default=False,
+        description="Avoid large flat faces near vertical (5200 Balanced mode). On by default when Part "
+                    "Quality's 5200 Balanced rule is on")
+    prefer_down: BoolProperty(
+        name="Prefer Faces Down", default=False,
+        description="Among turns with the same defects, turn large flat faces down rather than up")
 
     def draw(self, context):
         col = self.layout.column(align=True)
@@ -413,12 +424,24 @@ class BUCKETBUILDER_OT_suggest_orientation(_PartsOperator, Operator):
         col.prop(self, "avoid_up")
         col.prop(self, "avoid_shallow")
         col.prop(self, "avoid_wall")
+        col.prop(self, "avoid_side_x")
+        col.prop(self, "avoid_vertical")
+        self.layout.prop(self, "prefer_down")
+
+    def invoke(self, context, event):
+        st = props.settings(context.scene)
+        self.avoid_side_x = bool(getattr(st, 'pq_pa12w', False))       # (the scene's material rules)
+        self.avoid_vertical = bool(getattr(st, 'pq_5200_balanced', False))
+        self.prefer_down = bool(getattr(st, 'pq_prefer_down', False))
+        return self.execute(context)
 
     def execute(self, context):
         from .pack import orient
+        props.apply_pq(props.settings(context.scene))
         k = _mm_per_unit(context)
         count = tuple(kind for kind, on in (('up', self.avoid_up), ('shallow', self.avoid_shallow),
-                                            ('wall', self.avoid_wall)) if on)
+                                            ('wall', self.avoid_wall), ('side_x', self.avoid_side_x),
+                                            ('vertical', self.avoid_vertical)) if on)
         notes, clean = [], []
 
         def turn(obj, dg):
@@ -426,13 +449,16 @@ class BUCKETBUILDER_OT_suggest_orientation(_PartsOperator, Operator):
             if not len(a):
                 clean.append(obj.name)
                 return
-            R, before, after = orient.suggest(n, a, H, count)
-            b, c = orient.defect_counts(n, np.eye(3)), orient.defect_counts(n, R)
+            info = {}
+            R, before, after = orient.suggest(n, a, H, count, prefer_down=self.prefer_down, info=info)
+            b, c = orient.defect_counts(n, np.eye(3), count), orient.defect_counts(n, R, count)
             M = np.array(obj.matrix_world, dtype=np.float64)
             _turn(obj, R, H / k + M[:3, 3])
-            words = [f"{name} {x} \u2192 {y}" for name, x, y in zip(("capillary", "stair-stepping", "wall"), b, c)
-                     if x or y]
-            notes.append(f"{obj.name}: " + (", ".join(words) if words else "no defects"))
+            names = {'up': "capillary", 'shallow': "stair-stepping", 'wall': "wall", 'side_x': "tiger striping",
+                     'vertical': "vertical"}
+            words = [f"{names[kind]} {x} \u2192 {y}" for kind, x, y in zip(count, b, c) if x or y]
+            notes.append(f"{obj.name} ({info.get('shape', '?')}: {info.get('how', '')}): "
+                         + (", ".join(words) if words else "no defects"))
 
         n = self.run(context, turn)
         for line in notes[:4]:

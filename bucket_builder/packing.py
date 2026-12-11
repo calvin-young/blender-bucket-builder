@@ -357,6 +357,11 @@ class BUCKETBUILDER_OT_pack(Operator):
             # (the final Spread: parts take the room they have, within the packed height)
             s.spread_aim = float(st.clearance_aim_mm) if st.use_clearance and st.clearance_aim_mm > gap else max(10.0, gap)
             s.spread_seconds = float(min(120.0, max(15.0, 0.25 * (s.time_budget or 240.0))))
+        cfg = props.pq_config(st)
+        s.pq_extra = cfg.pop('extra')
+        s.pq_thresholds = cfg
+        if st.pq_prefer_down:
+            s.pq_prefer_down = 0.0004               # (light: a 50 x 50 mm face up costs 1 mm of height)
         s.center_xy = bool(st.pack_center) and self.fix == 'NONE'     # (#60; Fix Issues moves parts only a little)
         if self.fix == 'FIX' and st.pack_relax and st.use_clearance and st.clearance_aim_mm > gap:
             s.gap_aim = float(st.clearance_aim_mm)      # (Relax: Jiggle toward the aim, never below the least)

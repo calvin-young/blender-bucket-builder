@@ -201,6 +201,35 @@ def _has_helper(scene):
     return arrange.find_helper(scene) is not None
 
 
+def pq_config(st):
+    """The Part Quality thresholds and material / mode rules of the scene, as pq_rules.configure takes
+    them (also handed to the packer)."""
+    extra = []
+    if getattr(st, 'pq_pa12w', False):
+        extra.append('side_x')
+    if getattr(st, 'pq_5200_balanced', False):
+        extra.append('vertical')
+    return dict(capillary_deg=float(st.pq_capillary_deg), stair_deg=float(st.pq_stair_deg),
+                near_mm=float(st.pq_near_mm), min_area_mm2=float(st.pq_min_area_mm2),
+                vertical_deg=float(st.pq_vertical_deg), extra=tuple(extra))
+
+
+def apply_pq(st):
+    """Make the scene's thresholds the ones every check uses (cheap when nothing changed)."""
+    from .pack import pq_rules
+    try:
+        cfg = pq_config(st)
+    except Exception:                                    # noqa: BLE001  (an old file mid-load)
+        return
+    if cfg != pq_rules.current():
+        pq_rules.configure(**cfg)
+
+
+def _poke_pq(self, context):
+    apply_pq(self)
+    _poke(self, context)
+
+
 def _poke_enabled(self, context):
     from . import monitor
     monitor.on_enabled_changed(context.scene if context else None)
@@ -568,13 +597,47 @@ class BucketBuilderSettings(PropertyGroup):
                     "Elephant Skin, Wall Elephant Skin), list them in the Problems list and show them in the "
                     "viewport. They are notes: they never fail the build",
         default=False, update=_poke)
+    pq_pa12w: BoolProperty(
+        name="Avoid Side-Facing Flat Surfaces (PA12W)",
+        description="PA12W: large vertical flat faces facing +X or -X can show tiger striping. Count them as a "
+                    "defect (Tiger Striping); facing +Y or -Y, or tilted off vertical, is better",
+        default=False, update=_poke_pq)
+    pq_5200_balanced: BoolProperty(
+        name="Avoid Large Flat Vertical Surfaces (5200 Balanced)",
+        description="HP 5200 in Balanced mode: large vertical flat faces show. Count them as a defect (Vertical "
+                    "Face); about 10 degrees off vertical is better",
+        default=False, update=_poke_pq)
+    pq_prefer_down: BoolProperty(
+        name="Prefer Faces Down",
+        description="Large flat faces come out better facing down than up: among orientations with the same "
+                    "defects, the packer and Suggest Orientation prefer those that turn them down",
+        default=False, update=_poke)
+    pq_capillary_deg: FloatProperty(
+        name="Capillary Defect", description="A large flat face within this many degrees of pointing up shows "
+        "the Capillary Defect", default=1.0, min=0.0, max=10.0, precision=1, update=_poke_pq)
+    pq_stair_deg: FloatProperty(
+        name="Stair-Stepping", description="A large face up to this many degrees off the layers shows the steps",
+        default=10.0, min=0.0, max=45.0, precision=1, update=_poke_pq)
+    pq_near_mm: FloatProperty(
+        name="Elephant Skin", description="Large flat faces facing each other (or a side wall) closer than this, "
+        "in millimeters, count (within 1 degree of parallel; nearer when they are further off parallel)",
+        default=10.0, min=0.0, soft_max=50.0, precision=1, update=_poke_pq)
+    pq_min_area_mm2: FloatProperty(
+        name="Large Faces From", description="A flat face counts in every rule from this area, in square "
+        "millimeters (2500: 50 x 50 mm)", default=2500.0, min=1.0, soft_max=20000.0, precision=0, step=10000,
+        update=_poke_pq)
+    pq_vertical_deg: FloatProperty(
+        name="Vertical Face", description="With the 5200 Balanced rule on: a large flat face within this many "
+        "degrees of vertical counts", default=10.0, min=0.0, max=45.0, precision=1, update=_poke_pq)
     pq_show: EnumProperty(
         name="Show", options={'ENUM_FLAG'},
         items=(('up', "Capillary Defect", "Large flat faces pointing up (PQ-07)"),
                ('shallow', "Stair-Stepping", "Large faces a few degrees off the layers (PQ-09)"),
                ('close', "Elephant Skin", "Large flat faces of two parts close and parallel (PQ-05)"),
-               ('wall', "Wall Elephant Skin", "Large flat faces close and parallel to a side wall (PQ-06)")),
-        default={'up', 'shallow', 'close', 'wall'}, update=_poke,
+               ('wall', "Wall Elephant Skin", "Large flat faces close and parallel to a side wall (PQ-06)"),
+               ('side_x', "Tiger Striping", "Large vertical flat faces facing +-X, with the PA12W rule on (PQ-17)"),
+               ('vertical', "Vertical Face", "Large vertical flat faces, with the 5200 Balanced rule on (PQ-16)")),
+        default={'up', 'shallow', 'close', 'wall', 'side_x', 'vertical'}, update=_poke,
         description="Which defects are listed and shown (the others are ignored)")
     show_pq: BoolProperty(
         name="Print-Quality Notes",

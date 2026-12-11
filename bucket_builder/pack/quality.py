@@ -59,8 +59,9 @@ def _basis(n):
     return u, np.cross(n, u)
 
 
-def flat_faces(verts, tris, A, min_area=MIN_AREA):
+def flat_faces(verts, tris, A, min_area=None):
     """Faces of the mesh posed by the 3 x 3 map A."""
+    min_area = MIN_AREA if min_area is None else min_area
     V = np.asarray(verts, float) @ np.asarray(A, float).T
     T = V[np.asarray(tris)]
     cr = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0])
@@ -117,9 +118,12 @@ def flat_faces(verts, tris, A, min_area=MIN_AREA):
     return f
 
 
-def classify(f):
-    """For each face of f: 'up' (capillary, PQ-07), 'shallow' (stair-stepping, PQ-09), 'wall'
-    (PQ-06) or '' (fine), by its normal alone."""
+def classify(f, extra=None):
+    """For each face of f: 'up' (capillary, PQ-07), 'shallow' (stair-stepping, PQ-09); with 'side_x' in
+    `extra` (PA12W, PQ-17) a vertical face facing +-X, with 'vertical' (5200 Balanced mode, PQ-16) a face
+    within VERTICAL_DEG of vertical; 'wall' (PQ-06) or '' (fine), by its normal alone. `extra` None: the
+    rules switched on (pq_rules.EXTRA_ON)."""
+    extra = pq_rules.EXTRA_ON if extra is None else extra
     out = []
     for n, area in zip(f.n, f.area):
         z = abs(n[2])
@@ -129,11 +133,28 @@ def classify(f):
             out.append('up')                 # (facing down and flat is fine: PQ-08)
         elif STAIR_COS < z <= TOP_COS:
             out.append('shallow')            # (up or down: the steps show on both)
+        elif 'side_x' in extra and z < pq_rules.VERTICAL_SIN and abs(n[0]) > pq_rules.SIDE_X_COS:
+            out.append('side_x')
+        elif 'vertical' in extra and z < pq_rules.VERTICAL_SIN:
+            out.append('vertical')
         elif abs(n[0]) > WALL_COS or abs(n[1]) > WALL_COS:
             out.append('wall')
         else:
             out.append('')
     return out
+
+
+POSE_KINDS = ('up', 'shallow', 'side_x', 'vertical')
+
+
+def pose_defects(f, extra=None):
+    """(count, area) of the faces of f with a defect that depends on the turn alone (the capillary
+    defect, stair-stepping, and the material / mode rules in `extra`): what the packer weighs per
+    orientation (faces by a wall depend on where the part goes)."""
+    if f is None or not len(f):
+        return 0, 0.0
+    bad = np.array([k in POSE_KINDS for k in classify(f, extra)])
+    return int(bad.sum()), (float(f.area[bad].sum()) if bad.any() else 0.0)
 
 
 def turned(f, R):
@@ -215,13 +236,15 @@ def assess(placed, near=None, pairs_out=None, faces_out=None, vlo=None, vhi=None
     return pairs, a_pair, n_wall, a_wall
 
 
-def wall_faces(f, t, vlo, vhi, near=WALL_NEAR, min_area=WALL_MIN_AREA):
+def wall_faces(f, t, vlo, vhi, near=None, min_area=None):
     """The faces of f (placed with translation t) that stand by a side wall of the
     volume (vlo, vhi) (PQ-06, in the Problems list and the packer's soft goal): facing the wall, at
     least `min_area`, and their center closer to it than pq_rules.near_limit allows for how far off
     parallel they are (Calvin, 2026-12-02: 10 mm within 1 degree, 5 mm at 5, none beyond), at most
     `near`. A face parallel to a wall far from it is no problem.
     Returns [(face index, wall 0 - 3 for x low, y low, x high, y high, distance)]."""
+    near = WALL_NEAR if near is None else near
+    min_area = WALL_MIN_AREA if min_area is None else min_area
     out = []
     if f is None or not len(f):
         return out

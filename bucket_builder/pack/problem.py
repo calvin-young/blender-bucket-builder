@@ -75,6 +75,9 @@ class Settings:
     flat_pair_weight: float = 0.001   # mm of height one mm^2 of facing faces is worth (weighted by closeness)
     flat_wall_weight: float = 0.0004  # mm of height one mm^2 of face parallel to a side wall is worth
     flat_top_weight: float = 0.0      # mm of height one mm^2 of face facing up is worth (PQ-07, meniscus)
+    pq_extra: tuple = ()              # material / mode rules that count ('side_x': PA12W, 'vertical': 5200 Balanced)
+    pq_thresholds: dict = None        # pq_rules.configure() values (Part Quality > Thresholds), None: the defaults
+    pq_prefer_down: float = 0.0       # mm of height one mm^2 of large face pointing up costs beyond the defects
     spread_scale: float = 1.0         # times the preset's weight of even layers
     height_far: float = 1.0           # weight of a mm of height far below the top of the volume (PK-01)
     height_top: float = 1.0           # ... and at the top; it rises over the last height_band
@@ -124,7 +127,10 @@ def dial_settings(quality):
     return dict(flat_rules=on,
                 flat_pair_weight=0.002 * q,
                 flat_wall_weight=0.0008 * q,
-                flat_top_weight=0.0016 * max(0.0, q - 0.5),
+                # faces with a defect that depends on the turn alone (pointing up, stair-stepping, the
+                # material rules): nothing at 50 %, then fast, so that at 100 % a 50 x 50 mm face with a
+                # defect costs 50 mm of height (it was 2 mm: the owner, 2026-12-10, saw nothing tilt)
+                flat_top_weight=0.08 * max(0.0, q - 0.5) ** 2,
                 spread_scale=2.0 * q,
                 spread_z=True,                  # (also how the density limit is met: never off here)
                 height_far=1.0 - 0.8 * q,

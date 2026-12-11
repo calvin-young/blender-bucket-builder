@@ -33,7 +33,7 @@ SETTINGS = ('gap', 'gap_aim', 'jiggle_reach', 'jiggle_reseat', 'jiggle_turns', '
             'layer_weight', 'candidates', 'time_limit', 'time_budget', 'preset', 'seed', 'compact', 'spread_z',
             'stall_time', 'restarts', 'jiggle', 'flat_rules', 'flat_pair_weight', 'flat_wall_weight',
             'flat_top_weight', 'spread_scale', 'height_far', 'height_top', 'height_band', 'near_top_extra',
-            'spread_aim', 'spread_seconds', 'center_xy')
+            'spread_aim', 'spread_seconds', 'center_xy', 'pq_extra', 'pq_thresholds', 'pq_prefer_down')
 
 
 def write_job(folder, parts, settings, locked=(), start=None, mode='pack', overflow=0, workers=None,
@@ -133,6 +133,10 @@ def main(folder):
         locked = [(Mesh(z['lv%d' % n], z['lt%d' % n], 'locked'), z['lM%d' % n]) for n in range(job['locked'])]
         start = {(i, c): z['sM%d' % n] for n, (i, c) in enumerate(job.get('start', []))} or None
         s = Settings(vlo=job['vlo'], vhi=job['vhi'], **job['settings'])
+        s.pq_extra = tuple(s.pq_extra or ())
+        if s.pq_thresholds:
+            from . import pq_rules
+            pq_rules.configure(**s.pq_thresholds)
         if job.get('mode') in ('fix', 'fix_tighten'):
             return _fix(folder, state, parts, s, locked, start, job['mode'] == 'fix_tighten', t0)
         if s.gap_aim and s.gap_aim > s.gap and not start:

@@ -104,6 +104,39 @@ def test_try_harder():
     check(not any('close to the top' in line for line in jb.log), 'off: no extra time')
 
 
+
+def _defects(parts, res, extra=()):
+    n = 0
+    for p in res.placements:
+        m = parts[p.part].mesh
+        n += quality.pose_defects(quality.flat_faces(m.verts, m.tris, p.matrix[:3, :3]), extra)[0]
+    return n
+
+
+def test_full_quality():
+    """At Part Quality 100 % the packer prefers orientations without the defects of the turn alone (the
+    owner, 2026-12-10: at 100 % nothing tilted): plates and blocks that lie flat at 50 % stand or tilt,
+    and with the 5200 Balanced rule the plates tilt off vertical, a turn outside the 24 axis-aligned ones."""
+    from pack import job as J, synthetic as S, pq_rules
+    from pack.problem import Part, Settings, dial_settings
+    parts = [Part('plate', S.plate(150, 100, 4), 4, 'free'), Part('block', S.box(80, 60, 40), 4, 'free')]
+    out = {}
+    for q, extra in ((0.5, ()), (1.0, ()), (1.0, ('vertical',))):
+        s = Settings(gap=3.0, wall_gap=2.0, time_budget=15, max_density=None, seed=0, **dial_settings(q))
+        s.pq_extra = extra
+        jb = J.Job(parts, s, workers=1)
+        try:
+            res = jb.run()
+        finally:
+            jb.close()
+        out[(q, extra)] = (len(res.placements), _defects(parts, res, extra))
+    check(out[(0.5, ())][1] > 0, 'at 50 %% parts lie flat with defects %s' % (out[(0.5, ())],))
+    check(out[(1.0, ())] == (8, 0), 'at 100 %% every part placed without a defect of its turn %s' % (out[(1.0, ())],))
+    check(out[(1.0, ('vertical',))] == (8, 0), 'at 100 %% with the 5200 Balanced rule too %s'
+          % (out[(1.0, ('vertical',))],))
+    pq_rules.configure(extra=())
+
+
 def main():
     names = sys.argv[1:]
     for name, f in list(globals().items()):

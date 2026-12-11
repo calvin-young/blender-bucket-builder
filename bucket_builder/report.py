@@ -153,6 +153,7 @@ class BuildReport:
         h = hashlib.blake2b(digest_size=16)
         h.update(np.asarray([vlo, vhi]).tobytes())
         h.update(b'1' if incomplete else b'0')
+        h.update(repr(pq_rules.current()).encode())       # (thresholds and material rules changed: again)
         for name, m, M in parts:
             h.update(repr(m.key).encode())
             h.update(name.encode('utf-8', 'replace'))
@@ -217,7 +218,7 @@ class BuildReport:
     def _guard(mon, st):
         w = mon.world
         return (w.version, mon.move_serial, w.object_count, mon.mm_per_unit, bool(mon.queue),
-                tuple(st.volume_size), tuple(st.volume_offset), st.volume_align)
+                tuple(st.volume_size), tuple(st.volume_offset), st.volume_align, pq_rules.SERIAL)
 
     def _plan(self, mon, st):
         parts, vlo, vhi, first = self._collect(mon, st)
@@ -233,6 +234,10 @@ class BuildReport:
             return
         if sig == self.result_sig:
             return
+        if getattr(self, '_pq_serial', None) != pq_rules.SERIAL:
+            self._pq_serial = pq_rules.SERIAL
+            self.faces.clear()                  # (found with other thresholds; they are found with the
+            self.cache.clear()                  # volumes, so those are worked out again too: rare)
         if len(self.cache) > CACHE_LIMIT:
             self.cache.clear()
             self.faces.clear()
@@ -338,7 +343,7 @@ def _issues(parts, placed, pairs, walls=()):
     Each a dict: rule, kind, a, b (part names), center (mm), radius (mm), tris (mm, float32)."""
     out, budget = [], PQ_TRIS
     by_id = {n: (f, parts[n]) for n, f, _t in placed}
-    shown = {k: (pq_rules.DEFECTS[k][0], pq_rules.defect_name(k)) for k in ('up', 'shallow', 'wall')}
+    shown = {k: (pq_rules.DEFECTS[k][0], pq_rules.defect_name(k)) for k in ('up', 'shallow', 'wall', 'side_x', 'vertical')}
     for n, f, _t in placed:
         name, m, M = parts[n]
         M = np.asarray(M, float)

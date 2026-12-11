@@ -197,6 +197,17 @@ def main():
           'flat and shallow faces are listed as print-quality notes', sorted(texts))
     check(mon.status()['pq'] == len(rows) and mon.status()['collisions'] == 0, 'counted as notes', mon.status()['pq'])
     q = next(q for q in rows if q['a'] == 'Plate-flat')
+    # the thresholds are editable (the owner, 2026-12-10): stair-stepping only up to 3 degrees, and the
+    # 5 degree plate is fine; the 5200 Balanced rule names nothing here (no face near vertical is large)
+    st.pq_stair_deg = 3.0
+    update()
+    wait(mon, st)
+    texts3 = {(q['a'], q['pq']) for q in mon.problems() if q['kind'] == 'PQ'}
+    check(('Plate-tilt', 'Stair-Stepping') not in texts3 and ('Plate-flat', 'Capillary Defect') in texts3,
+          'Stair-Stepping up to 3 degrees: the 5 degree plate is fine', sorted(texts3))
+    st.pq_stair_deg = 10.0
+    update()
+    wait(mon, st)
     check(any(len(i['tris']) for i in mon.pq_issues() if i['a'] == 'Plate-flat'), 'with the faces to shade')
     st.check_quality = False
     update()
