@@ -255,7 +255,7 @@ def main():
         assert ('panel', idname) in LOG, idname
     # the panels are separate ones now, each with its own header
     tops = [c.bl_label for c in ui.CLASSES if issubclass(c, bpy.types.Panel) and not getattr(c, 'bl_parent_id', '')]
-    assert tops == ['Bucket Builder', 'Build Volume', 'Collision Detection', 'Manual Packing', 'Labels', 'Build Report', 'Autopacking', 'Settings',
+    assert tops == ['Bucket Builder', 'Build Volume', 'Collision Detection', 'Part Quality', 'Manual Packing', 'Labels', 'Build Report', 'Autopacking', 'Settings',
                     'Export'], tops
     try:                                                # (without the 3MF add-on Export writes nothing)
         r = bpy.ops.bucketbuilder.export_3mf()

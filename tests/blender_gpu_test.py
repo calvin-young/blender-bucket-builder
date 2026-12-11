@@ -354,6 +354,7 @@ def main():
     assert colors(around((380, 0, 190)))[2] == 0, 'a wall is still marked'
     # the wall gap: only the side of the inner box that a part is too close to
     st.use_wall_clearance = True
+    st.wall_clearance_mm = 5.0                        # (the default is 2 mm since 1.9.4)
     bpy.data.objects['Cone'].location.x = 25.0        # base radius 22: 3 mm from the x = 0 wall
     bpy.context.view_layer.update()
     mon = settle()

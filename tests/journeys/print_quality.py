@@ -46,7 +46,7 @@ def step_setup():
     st.monitor_volume = True
     st.detect_collisions = True
     st.report_density = True
-    st.show_pq = True
+    st.check_quality = True
     view((300, 142, 60), 1100)
     undo_push('plates')
     return 6.0

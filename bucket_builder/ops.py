@@ -506,7 +506,7 @@ class BUCKETBUILDER_OT_count_all_problems(Operator):
         return {'FINISHED'}
 
 
-MONITOR_SWITCHES = ('detect_collisions', 'monitor_volume', 'report_density')
+MONITOR_SWITCHES = ('detect_collisions', 'monitor_volume', 'report_density', 'check_quality')
 
 
 def monitor_state(st):

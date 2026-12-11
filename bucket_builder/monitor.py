@@ -1349,17 +1349,20 @@ class Monitor:
             self._mesh_cache = None
             sync_rows(self)
             changed = True
-        show_pq = bool(st.report_density and getattr(st, 'show_pq', True))
-        if show_pq != self.show_pq:
+        show_pq = bool(getattr(st, 'check_quality', False))
+        kinds = set(getattr(st, 'pq_show', ()) or ())
+        if show_pq != self.show_pq or kinds != getattr(self, 'pq_kinds', None):
             self.show_pq = show_pq
+            self.pq_kinds = kinds
             sync_rows(self)
             changed = True
-        if st.report_density and not live and self.report.step(self, st):
+        report_on = props.report_on(st)
+        if report_on and not live and self.report.step(self, st):
             from . import icons
             icons.set_profile(self.report.pixels)
             sync_rows(self)                       # (print-quality rows come and go with the result)
             changed = True
-        if st.report_density and not live:
+        if report_on and not live:
             try:
                 picked = [o.name for o in view_layer.objects.selected if o.type == 'MESH']
             except Exception:                           # noqa: BLE001
@@ -1465,7 +1468,7 @@ class Monitor:
             'mesh': len(self.mesh_issues()),
             'tiny': len(self.scale_problem()[1]) if self.scale_problem() and self.scale_problem()[0] > 1 else 0,
             'huge': len(self.scale_problem()[1]) if self.scale_problem() and self.scale_problem()[0] < 1 else 0,
-            'pq': len(self.pq_issues()),
+            'pq': len({(q['rule'], q['a'], q['b']) for q in self.pq_issues()}),   # (rows: one per part and defect)
             # the verdict is final once every part is read and every pair has a
             # result; exact-distance refinement and the periodic resync that
             # may still be queued do not make it provisional
@@ -1483,7 +1486,7 @@ class Monitor:
         Problems the user ignores are in the list too (``ignored`` is 1, or 2
         if for good): they stay where they are and are shown grayed."""
         ver = (self.world.version, self.move_serial, self.ignore_serial, self.pairs_on, self.report.serial,
-               self.show_pq)
+               self.show_pq, frozenset(getattr(self, 'pq_kinds', ()) or ()))
         if self._problems[0] == ver:
             return self._problems[1]
         w = self.world
@@ -1662,6 +1665,9 @@ class Monitor:
         if res is None or rep.result_sig != rep.guard_sig:
             return []
         out = getattr(res, 'pq', None) or []
+        kinds = getattr(self, 'pq_kinds', None)
+        if kinds is not None:
+            out = [q for q in out if q.get('kind') in kinds]   # (the defects shown: Part Quality panel)
         staged = self.staged_names()
         return [q for q in out if q['a'] not in staged and q['b'] not in staged] if staged else out
 
@@ -2035,7 +2041,7 @@ def _tick_scene(scene, view_layer):
     if mon.jobs:
         return WORKER_POLL
     st = props.settings(scene)
-    if st is not None and st.report_density and (mon.report.pending or mon.report.guard != mon.report._guard(mon, st)):
+    if st is not None and props.report_on(st) and (mon.report.pending or mon.report.guard != mon.report._guard(mon, st)):
         return 0.1                    # (the report is worked out in a thread: look at it often)
     if mon.hot:
         return 0.1

@@ -322,6 +322,45 @@ class BUCKETBUILDER_PT_problems(_Base, Panel):
 # Collision Detection
 # ---------------------------------------------------------------------------
 
+class BUCKETBUILDER_PT_quality(_Base, Panel):
+    bl_label = "Part Quality"
+    bl_idname = "BUCKETBUILDER_PT_quality"
+
+    def draw(self, context):
+        # its own pane, beside the build volume and collisions: the switch, which defects are shown,
+        # the stair lines, the thresholds (the owner, 2026-12-10)
+        from .pack import pq_rules
+        layout = self.layout
+        st = props.settings(context.scene)
+        _big(layout, st, "check_quality", "Evaluate Part Quality")
+        body = layout.column()
+        body.active = st.check_quality
+        if st.check_quality and not props.active(st):
+            body.label(text="Turn on a check above: it reads the parts", icon='INFO')
+        row = body.row(align=True)
+        row.label(text="Show")
+        row.operator("bucketbuilder.pq_legend", text="", icon='QUESTION', emboss=False)
+        col = body.column(align=True)
+        col.prop(st, "pq_show", expand=True)
+        col = body.column(align=True)
+        sub = col.row(align=True)
+        sub.active = 'shallow' in st.pq_show
+        sub.prop(st, "show_stairs", text="Stair-Stepping Lines")
+        sub = col.row(align=True)
+        sub.active = st.show_stairs and 'shallow' in st.pq_show
+        sub.prop(st, "stair_spacing_mm")
+        header, sub = body.panel("bucketbuilder_pq_thresholds", default_closed=True)
+        header.label(text="Thresholds")
+        if sub is not None:
+            col = sub.column(align=True)
+            for text in ("Capillary Defect: within %g\u00b0 of facing up" % pq_rules.CAPILLARY_DEG,
+                         "Stair-Stepping: up to %g\u00b0 off the layers" % pq_rules.STAIR_DEG,
+                         "Elephant Skin: closer than %g mm (parallel within %g\u00b0)" % (
+                             pq_rules.NEAR_TIGHT_MM, pq_rules.PARALLEL_TIGHT_DEG),
+                         "Faces count from %g mm\u00b2" % pq_rules.MIN_AREA_MM2):
+                col.label(text=text)
+
+
 class BUCKETBUILDER_PT_collisions(_Base, Panel):
     bl_label = "Collision Detection"
     bl_idname = "BUCKETBUILDER_PT_collisions"
@@ -474,9 +513,6 @@ class BUCKETBUILDER_PT_report(_Base, Panel):
             return
         # the two switches of what the report marks, together at the top (the owner, 2026-11-30)
         col = layout.column(align=True)
-        row = col.row(align=True)
-        row.prop(st, "show_pq")
-        row.operator("bucketbuilder.pq_legend", text="", icon='QUESTION')
         bands = ops.dense_bands(context.scene)
         sub = col.row(align=True)
         sub.active = bool(bands)
@@ -808,11 +844,6 @@ class BUCKETBUILDER_PT_display(_Base, Panel):
         col.prop(st, "show_markers_clearance", text="Markers")
         col.prop(st, "show_labels_clearance", text="Distances")
         body.prop(st, "local_view_mode", text="Local View")
-        col = layout.column(heading="Print Quality", align=True)
-        col.prop(st, "show_stairs", text="Stair-Stepping Lines")
-        sub = col.row(align=True)
-        sub.active = st.show_stairs
-        sub.prop(st, "stair_spacing_mm")
         if p is None:
             return
         header, sub = layout.panel("bucketbuilder_display_style", default_closed=False)
@@ -972,6 +1003,7 @@ CLASSES = (
     BUCKETBUILDER_PT_problems,
     BUCKETBUILDER_PT_volume,
     BUCKETBUILDER_PT_collisions,
+    BUCKETBUILDER_PT_quality,
     BUCKETBUILDER_PT_parts,
     BUCKETBUILDER_PT_arrange,
     BUCKETBUILDER_PT_labels,

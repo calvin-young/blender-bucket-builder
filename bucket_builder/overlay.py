@@ -817,6 +817,31 @@ def _draw_volume(mon, st, p, shaders, viewport, ui, col_v, col_o, col_w, only=No
                             bias=bias)
 
 
+def _clip_planes():
+    """The viewport's clipping planes (Alt+B, or Crosscut's section) as (k, 4), or None. A point p is
+    kept when n . p + d >= 0 for every plane (Blender's and Crosscut's convention)."""
+    try:
+        rv3d = bpy.context.region_data
+        if rv3d is None or not rv3d.use_clip_planes:
+            return None
+        return np.array([tuple(pl) for pl in rv3d.clip_planes], dtype=np.float64)
+    except Exception:                                   # noqa: BLE001
+        return None
+
+
+def _clip_segments(pos, planes):
+    """LINES positions (2k, 3) with the segments that are clipped away dropped (both ends must be kept:
+    stair lines are short)."""
+    seg = pos.reshape(-1, 2, 3).astype(np.float64)
+    keep = np.ones(len(seg), bool)
+    for pl in planes:
+        n, d = pl[:3], pl[3]
+        if not np.any(n):
+            continue
+        keep &= (seg[:, 0] @ n + d >= 0) & (seg[:, 1] @ n + d >= 0)
+    return np.ascontiguousarray(seg[keep].reshape(-1, 3), dtype=np.float32)
+
+
 def _stair_batches(mon, st, shaders, only=None):
     """One line batch per part of the Stair-Stepping Lines (scene units): the triangles where the
     layer lines lie far enough apart to show are found once per mesh and turn, and the lines where
@@ -853,8 +878,8 @@ def _stair_batches(mon, st, shaders, only=None):
             seg = stairs.segments(T, float(M[2, 3]), floor, layer)
             b = None
             if len(seg):
-                pos = (seg + M[:3, 3]).reshape(-1, 3).astype(np.float32)
-                b = batch_for_shader(shaders['line'], 'LINES', {"pos": np.ascontiguousarray(pos)})
+                pos = np.ascontiguousarray((seg + M[:3, 3]).reshape(-1, 3).astype(np.float32))
+                b = (batch_for_shader(shaders['line'], 'LINES', {"pos": pos}), pos)
             seg_cache[skey] = b
         used_s.add(skey)
         if b is not None:
@@ -869,7 +894,25 @@ def _stair_batches(mon, st, shaders, only=None):
 def _draw_stairs(mon, st, p, shaders, viewport, bias, only=None):
     """The Stair-Stepping Lines (Display > Print Quality): thin lines where the layers will show as steps."""
     c = tuple(getattr(p, 'color_stairs', (0.95, 0.35, 0.1, 0.9))) if p is not None else (0.95, 0.35, 0.1, 0.9)
-    for b in _stair_batches(mon, st, shaders, only):
+    planes = _clip_planes()
+    clip_cache = _state.setdefault('stair_clip', {})
+    pkey = None if planes is None else planes.round(9).tobytes()
+    if pkey is None:
+        clip_cache.clear()
+    for b, pos in _stair_batches(mon, st, shaders, only):
+        if planes is not None:
+            # hidden where Crosscut (or Alt+B) clips the faces away (the owner, 2026-12-10)
+            key = (id(pos), len(pos), pkey)
+            got = clip_cache.get(key)
+            if got is None:
+                kept = _clip_segments(pos, planes)
+                got = batch_for_shader(shaders['line'], 'LINES', {"pos": kept}) if len(kept) else False
+                if len(clip_cache) > 4000:
+                    clip_cache.clear()
+                clip_cache[key] = got
+            if got is False:
+                continue
+            b = got
         _draw_lines(shaders, b, c, 1.0, viewport, xray=False, bias=bias)
 
 
@@ -1034,7 +1077,9 @@ def draw_scene(mon, st, p, persp_matrix, window_matrix, view_distance, viewport,
             if getattr(st, 'show_dense', False):
                 _draw_dense(mon, st, shaders, viewport, ui)
 
-        if getattr(st, 'show_stairs', False):
+        # (stair lines are part of the problems' display and of Part Quality: the owner, 2026-12-10)
+        if st.show_overlay and getattr(st, 'check_quality', False) and getattr(st, 'show_stairs', False) \
+                and 'shallow' in getattr(st, 'pq_show', ()):
             _draw_stairs(mon, st, p, shaders, viewport, bias, only)
         if st.show_overlay:
             if st.show_tint:

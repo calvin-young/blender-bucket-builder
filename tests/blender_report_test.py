@@ -122,6 +122,7 @@ def main():
     check(not st.report_density, 'the report is off in a new scene')
     st.monitor_volume = True
     st.report_density = True
+    st.check_quality = True                         # (Evaluate Part Quality: its own switch since 1.9.5)
     mon = monitor.get(sc, create=True)
     rep = compare('three parts', [a, b, c], mon, st)
     check(rep.n_inside == 3 and not rep.warnings, 'all inside, no warnings', str(rep.warnings))
@@ -196,12 +197,12 @@ def main():
           'flat and shallow faces are listed as print-quality notes', sorted(texts))
     check(mon.status()['pq'] == len(rows) and mon.status()['collisions'] == 0, 'counted as notes', mon.status()['pq'])
     q = next(q for q in rows if q['a'] == 'Plate-flat')
-    check(len(mon.pq_issues()[q['key'][4]]['tris']) > 0, 'with the faces to shade')
-    st.show_pq = False
+    check(any(len(i['tris']) for i in mon.pq_issues() if i['a'] == 'Plate-flat'), 'with the faces to shade')
+    st.check_quality = False
     update()
     mon.tick(scene(), bpy.context.view_layer.depsgraph, bpy.context.view_layer, live=False, relaxed=True, pace=0.0)
     check(not any(q['kind'] == 'PQ' for q in mon.problems()), 'hidden with the switch')
-    st.show_pq = True
+    st.check_quality = True
     bpy.data.objects.remove(flat)
     bpy.data.objects.remove(tilt)
     update()

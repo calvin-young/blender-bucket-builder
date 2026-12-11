@@ -57,6 +57,12 @@ def active(st):
     return st is not None and (st.detect_collisions or st.monitor_volume)
 
 
+def report_on(st):
+    """Whether the Build Report works out the build: for Evaluate Density, and for Evaluate Part
+    Quality, whose defects come from the same evaluation."""
+    return st is not None and (st.report_density or getattr(st, 'check_quality', False))
+
+
 def volume_shown(st):
     """The build volume is drawn: its own checkbox, under the main switch."""
     return st.monitor_volume and st.show_volume
@@ -67,7 +73,8 @@ def volume_checked(st):
     return st.monitor_volume and st.use_volume
 
 
-SETTINGS_VERSION = 2      # 2: one clearance, one wall gap, the packer's time in minutes (1.9.4)
+SETTINGS_VERSION = 3      # 2: one clearance, one wall gap, the packer's time in minutes (1.9.4)
+                          # 3: Evaluate Part Quality is its own switch (1.9.5)
 
 
 def migrate_settings(scene):
@@ -86,6 +93,8 @@ def migrate_settings(scene):
         st.wall_clearance_mm = float(old_wall)
     if old_time is not None:
         st.pack_minutes = float(old_time) / 60.0
+    if st.get('bb_settings_version', 0) < 3 and st.report_density and st.show_pq:
+        st.check_quality = True              # (print-quality notes were part of Evaluate Density)
     for k in ('pack_gap', 'pack_wall_gap', 'pack_time'):
         if k in st:
             del st[k]
@@ -553,6 +562,20 @@ class BucketBuilderSettings(PropertyGroup):
                     "two faces, faces that disagree about which way is out, or a part inside out "
                     "(also from a negative scale). A printer may not make such a part as you expect",
         default=True, update=_poke)
+    check_quality: BoolProperty(
+        name="Evaluate Part Quality",
+        description="Find the print-quality defects the build will have (Capillary Defect, Stair-Stepping, "
+                    "Elephant Skin, Wall Elephant Skin), list them in the Problems list and show them in the "
+                    "viewport. They are notes: they never fail the build",
+        default=False, update=_poke)
+    pq_show: EnumProperty(
+        name="Show", options={'ENUM_FLAG'},
+        items=(('up', "Capillary Defect", "Large flat faces pointing up (PQ-07)"),
+               ('shallow', "Stair-Stepping", "Large faces a few degrees off the layers (PQ-09)"),
+               ('close', "Elephant Skin", "Large flat faces of two parts close and parallel (PQ-05)"),
+               ('wall', "Wall Elephant Skin", "Large flat faces close and parallel to a side wall (PQ-06)")),
+        default={'up', 'shallow', 'close', 'wall'}, update=_poke,
+        description="Which defects are listed and shown (the others are ignored)")
     show_pq: BoolProperty(
         name="Print-Quality Notes",
         description="With Evaluate Density on, list the print-quality defects it expects (Capillary Defect, "
