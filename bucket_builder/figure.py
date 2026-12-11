@@ -175,7 +175,15 @@ def _restyle_now():
     return None
 
 
+_asked = {}
+
+
 def restyle_soon():
+    """Ask for new pictures once per size (a size the report can't reach must not loop)."""
     import bpy
+    want = tuple(sorted(sizes().items()))
+    if _asked.get('last') == want:
+        return
+    _asked['last'] = want
     if not bpy.app.timers.is_registered(_restyle_now):
         bpy.app.timers.register(_restyle_now, first_interval=0.0)

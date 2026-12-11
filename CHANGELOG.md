@@ -3,6 +3,18 @@
 Versions are tagged `vX.Y.Z` on GitHub, each with a pre-release and its zip. Notes on versions
 before 1.6.4 are in `AGENTS.md` ("Working notes: state") and the GitHub releases.
 
+## Unreleased
+
+* **Part Quality**, a pane of its own beside Build Volume and Collision Detection: *Evaluate Part Quality*
+  (its own switch; scenes that had print-quality notes on keep them), *Show* the defects to list and draw
+  (Capillary Defect, Stair-Stepping, Elephant Skin, Wall Elephant Skin), Stair-Stepping Lines with Visible
+  From, and the thresholds. Stair lines follow the Problems display switch and are hidden where Crosscut's
+  section (or Alt+B) clips the faces.
+* **Manual Packing:** *Center on Bucket Floor* (the selected parts together to the middle of the active
+  bucket's floor) and *Minimize Shadow* (the turn with the smallest footprint seen from above). *Tilt Off
+  Axis* can tilt about one axis or two (Adjust Last Operation).
+* **Wall Gap** grays out only while the build volume is hidden; the packer keeps it either way.
+* **Layer Density** is redrawn at once when the panel's width changes, so it is never shown rescaled.
 ## 1.9.4 (2026-12-10)
 
 * **One Clearance Between Parts and one Wall Gap** for the build check and the packer, shown in both tabs;
