@@ -11,7 +11,9 @@ the sidebar where an object can be left out of the checks.
 """
 
 import bpy
-from bpy.types import Panel, UIList
+from bpy.types import Operator, Panel, UIList
+from bl_operators.presets import AddPresetBase
+from bl_ui.utils import PresetPanel
 
 from . import figure, icons, monitor, ops, overlay, packing, props, report
 from .pack import multi, plot
@@ -189,16 +191,22 @@ class BUCKETBUILDER_UL_pack_parts(UIList):
     def draw_item(self, context, layout, data, item, icon, active_data, active_propname, index=0,
                   flt_flag=0):
         n, name = _PACK_COUNT.get(item.as_pointer(), (0, item.name))
+        # one line per part, readable in a narrow sidebar (the full settings are under the list):
+        # name and copies, how it may turn, how many to pack, must fit first
+        st = props.settings(context.scene)
         row = layout.row(align=True)
         row.label(text="%s  \u00d7 %d" % (name, n), icon='MESH_DATA')
-        m = row.row(align=True)
-        m.ui_units_x = 4.5
-        m.prop(item, "bucket_builder_pack_mode", text="")
-        q = row.row(align=True)
-        q.ui_units_x = 3.5 if item.bucket_builder_pack_count != 'AT_LEAST' else 5.5
-        q.prop(item, "bucket_builder_pack_count", text="")
-        if item.bucket_builder_pack_count == 'AT_LEAST':
-            q.prop(item, "bucket_builder_pack_min", text="")
+        mode = item.bucket_builder_pack_mode
+        r = row.row(align=True)
+        r.ui_units_x = 3.2
+        r.active = mode != 'DEFAULT'          # gray: the bucket's (or collection's) rule
+        r.label(text=_ROT_SHORT.get(mode if mode != 'DEFAULT' else st.pack_mode, "Free"))
+        count = item.bucket_builder_pack_count
+        r = row.row(align=True)
+        r.ui_units_x = 2.6
+        r.active = count != 'COPIES'
+        r.label(text={'COPIES': "%d" % n, 'AT_LEAST': "\u2265 %d" % item.bucket_builder_pack_min,
+                      'FILL': "Fill"}[count])
         row.prop(item, "bucket_builder_pack_essential", text="", icon='SOLO_ON' if item.bucket_builder_pack_essential
                  else 'SOLO_OFF', emboss=False)
 
@@ -689,21 +697,201 @@ def draw_density_figure(layout, res, scale, st):
 # Pack (experimental)
 # ---------------------------------------------------------------------------
 
+# The Autopacking panel, top to bottom in the order of the work (2026-12-11, docs/PACKER_UI_REVIEW.md):
+# what to pack (Parts), how far apart (Spacing), how parts may turn (Rotation), what counts (Strategy),
+# what happens after (Finishing), then Pack and its results. Presets of every setting in the header.
+
+_ROT_SHORT = {'FIXED': "Fixed", 'Z': "Z only", 'FREE': "Free", 'TILT': "Tilt"}
+
+
+class BUCKETBUILDER_PT_pack_presets(PresetPanel, Panel):
+    bl_label = "Packing Presets"
+    preset_subdir = "bucket_builder/packing"
+    preset_operator = "script.execute_preset"
+    preset_add_operator = "bucketbuilder.pack_preset_add"
+
+
+class BUCKETBUILDER_OT_pack_preset_add(AddPresetBase, Operator):
+    """Save the packing settings of this panel as a preset, or remove one (every file can use it)"""
+    bl_idname = "bucketbuilder.pack_preset_add"
+    bl_label = "Add Packing Preset"
+    preset_menu = "BUCKETBUILDER_PT_pack_presets"
+    preset_subdir = "bucket_builder/packing"
+    preset_defines = ["st = bpy.context.scene.bucket_builder"]
+    preset_values = ["st." + n for n in (
+        "clearance_mm", "clearance_aim_mm", "wall_clearance_mm", "pack_mode", "pack_tilt_min", "pack_tilt_max",
+        "pack_tilt_spin", "pack_z_step", "pack_preset", "pack_quality", "pack_max_density", "pack_effort",
+        "pack_minutes", "pack_best_hours", "pack_stall_minutes", "pack_overnight_hours", "pack_overflow",
+        "pack_center", "pack_leave_room", "pack_keep_low", "pack_cell", "pack_relax", "pack_jiggle_time",
+        "pack_jiggle_minor", "pack_jiggle_major", "pack_jiggle_reseat")]
+
+
+def _pack_selection(context):
+    return [o for o in context.selected_objects if o.type == 'MESH']
+
+
 class BUCKETBUILDER_PT_pack(_Base, Panel):
     bl_label = "Autopacking"
     bl_idname = "BUCKETBUILDER_PT_pack"
     bl_category = "Bucket Packer"
 
+    def draw_header_preset(self, context):
+        BUCKETBUILDER_PT_pack_presets.draw_panel_header(self.layout)
+
     def draw(self, context):
         layout = self.layout
         st = props.settings(context.scene)
-        from . import buckets, compare
+        from . import buckets
         # the buckets of the file, here too (the owner, 2026-12-01: he had not found them in the other tab)
         header, body = layout.panel("bucketbuilder_pack_buckets", default_closed=not buckets.several(st))
         header.label(text="Buckets: %s" % (buckets.active_name(st) if buckets.several(st) else "1"))
         if body is not None:
             buckets.draw_list(body, context)
-        sel = [o for o in context.selected_objects if o.type == 'MESH']
+
+
+class _PackChild(_Base):
+    bl_category = "Bucket Packer"
+    bl_parent_id = "BUCKETBUILDER_PT_pack"
+
+
+class BUCKETBUILDER_PT_pack_parts(_PackChild, Panel):
+    bl_label = "Parts"
+    bl_idname = "BUCKETBUILDER_PT_pack_parts"
+
+    def draw(self, context):
+        layout = self.layout
+        sel = _pack_selection(context)
+        layout.label(text=("The %d selected parts" % len(sel)) if sel else "All parts (none selected)",
+                     icon='RESTRICT_SELECT_OFF' if sel else 'MESH_DATA')
+        head = layout.row()
+        head.active = False
+        _list_columns(head, "Part", "Turn", "Qty")
+        layout.template_list("BUCKETBUILDER_UL_pack_parts", "", bpy.data, "meshes", context.window_manager,
+                             "bucket_builder_pack_part", rows=3, maxrows=8)
+        # the row picked in the list (else the active part's mesh): its settings in full
+        me = _picked_mesh(context)
+        if me is not None:
+            box = layout.box()
+            box.label(text="%s  × %d" % _PACK_COUNT.get(me.as_pointer(), (0, me.name))[::-1], icon='MESH_DATA')
+            col = _split(box)
+            packing.draw_rotation_rule(col, me)
+            col.prop(me, "bucket_builder_pack_count")
+            if me.bucket_builder_pack_count == 'AT_LEAST':
+                col.prop(me, "bucket_builder_pack_min")
+            col.prop(me, "bucket_builder_pack_essential", text="Must Fit First")
+        obj = context.active_object
+        if obj is not None and obj.type == 'MESH':
+            row = layout.row(align=True)
+            row.prop(obj, "bucket_builder_pack_lock", text="Lock %s in Place" % obj.name,
+                     icon='LOCKED' if obj.bucket_builder_pack_lock else 'UNLOCKED', toggle=True)
+            row.prop(obj, "bucket_builder_pack_essential", text="", icon='SOLO_ON' if obj.bucket_builder_pack_essential
+                     else 'SOLO_OFF')
+
+
+def _list_columns(row, name, turn, qty):
+    """The column titles over the part list, at the widths draw_item uses."""
+    row.label(text=name)
+    r = row.row(align=True)
+    r.ui_units_x = 3.2
+    r.label(text=turn)
+    r = row.row(align=True)
+    r.ui_units_x = 2.6
+    r.label(text=qty)
+    r = row.row(align=True)
+    r.ui_units_x = 1.0
+    r.label(text="", icon='SOLO_OFF')
+
+
+def _picked_mesh(context):
+    i = context.window_manager.bucket_builder_pack_part
+    if 0 <= i < len(bpy.data.meshes):
+        me = bpy.data.meshes[i]
+        if me.as_pointer() in _PACK_COUNT:
+            return me
+    obj = context.active_object
+    if obj is not None and obj.type == 'MESH' and obj.data.as_pointer() in _PACK_COUNT:
+        return obj.data
+    return None
+
+
+class BUCKETBUILDER_PT_pack_spacing(_PackChild, Panel):
+    bl_label = "Spacing (mm)"
+    bl_idname = "BUCKETBUILDER_PT_pack_spacing"
+
+    def draw(self, context):
+        st = props.settings(context.scene)
+        # the same settings as the build check's (the owner, 2026-12-10)
+        col = _split(self.layout)
+        col.prop(st, "clearance_mm", text="Between Parts")
+        col.prop(st, "clearance_aim_mm", text="Preferred")
+        col.prop(st, "wall_clearance_mm", text="To Walls")
+
+
+class BUCKETBUILDER_PT_pack_rotation(_PackChild, Panel):
+    bl_label = "Rotation"
+    bl_idname = "BUCKETBUILDER_PT_pack_rotation"
+
+    def draw(self, context):
+        st = props.settings(context.scene)
+        col = _split(self.layout)
+        col.prop(st, "pack_mode", text="Every Part")
+        if st.pack_mode == 'TILT':
+            row = col.row(align=True)
+            row.prop(st, "pack_tilt_min", text="Least")
+            row.prop(st, "pack_tilt_max", text="Most")
+            col.prop(st, "pack_tilt_spin")
+        sub = col.column(align=True)
+        sub.active = st.pack_mode in ('Z', 'TILT') or any(
+            o.bucket_builder_pack_mode in ('Z', 'TILT') for o in _pack_selection(context))
+        sub.prop(st, "pack_z_step")
+        note = self.layout.column()
+        note.active = False
+        note.label(text="A part's own rule in Parts wins", icon='INFO')
+
+
+class BUCKETBUILDER_PT_pack_strategy(_PackChild, Panel):
+    bl_label = "Strategy"
+    bl_idname = "BUCKETBUILDER_PT_pack_strategy"
+
+    def draw(self, context):
+        st = props.settings(context.scene)
+        col = _split(self.layout)
+        col.prop(st, "pack_preset")
+        col.prop(st, "pack_quality", slider=True)
+        col.prop(st, "pack_max_density", text="Max Density (%)")
+        col.separator()
+        col.prop(st, "pack_effort")
+        if st.pack_effort == 'STANDARD':
+            col.prop(st, "pack_minutes")
+        elif st.pack_effort == 'BEST':
+            col.prop(st, "pack_best_hours")
+            col.prop(st, "pack_stall_minutes")
+        elif st.pack_effort == 'OVERNIGHT':
+            col.prop(st, "pack_overnight_hours")
+
+
+class BUCKETBUILDER_PT_pack_finish(_PackChild, Panel):
+    bl_label = "After Packing"
+    bl_idname = "BUCKETBUILDER_PT_pack_finish"
+    bl_options = {'DEFAULT_CLOSED'}
+
+    def draw(self, context):
+        st = props.settings(context.scene)
+        col = self.layout.column()
+        col.prop(st, "pack_overflow")
+        col.prop(st, "pack_center")
+        col.prop(st, "pack_leave_room")
+        col.prop(st, "pack_keep_low")
+
+
+class BUCKETBUILDER_PT_pack_run(_PackChild, Panel):
+    bl_label = "Pack"
+    bl_idname = "BUCKETBUILDER_PT_pack_run"
+    bl_options = {'HIDE_HEADER'}
+
+    def draw(self, context):
+        layout = self.layout
+        sel = _pack_selection(context)
         job = packing.JOB
         if job['running']:
             title, detail, frac = packing.progress_view()
@@ -713,103 +901,125 @@ class BUCKETBUILDER_PT_pack(_Base, Panel):
             if detail:
                 _wrapped(layout.column(align=True), detail[:1].upper() + detail[1:] + ".", 'INFO')
             row = layout.row()
-            row.operator("bucketbuilder.pack_stop", icon='CANCEL')
-        else:
-            # three actions (the owner's choice, 2026-11-19): from scratch, keep trying, fix issues
-            row = layout.row()
-            row.scale_y = 1.6
-            op = row.operator("bucketbuilder.pack", icon='MOD_ARRAY',
-                              text=("Pack %d Selected From Scratch" % len(sel)) if sel else "Pack From Scratch")
-            op.selected_only = bool(sel)
-            op.improve = False
-            op.fix = 'NONE'
-            row = layout.row()
-            # "Keep Trying" when parts wait beside the bucket, "Improve Packing" when every part is in (the
-            # owner, 2026-11-24: the same action, named for what the user wants from it)
-            mon_ = monitor.get(context.scene)
-            waiting = (mon_.status().get('staged', 0) if mon_ is not None else 0)
-            op = row.operator("bucketbuilder.pack", icon='FILE_REFRESH',
-                              text="Keep Trying (%d waiting)" % waiting if waiting else "Improve Packing")
-            op.selected_only = bool(sel)
-            op.improve = True
-            op.fix = 'NONE'
-            row = layout.row(align=True)
-            op = row.operator("bucketbuilder.pack", icon='MOD_NOISE', text="Fix Issues")
-            op.selected_only = bool(sel)
-            op.improve = False
-            op.fix = 'FIX'
-            row.prop(st, "pack_jiggle_time", text="")
-            header, body = layout.panel("bucketbuilder_pack_fix", default_closed=True)
-            header.label(text="Fix Issues Options")
-            if body is not None:
-                row = body.row(align=True)
-                row.prop(st, "pack_relax", toggle=True)
-                row = body.row(align=True)
-                row.prop(st, "pack_jiggle_minor", toggle=True)
-                row.prop(st, "pack_jiggle_major", toggle=True)
-                row.prop(st, "pack_jiggle_reseat", toggle=True)
-        if not job['running']:
-            compare.draw(layout, st)          # Compare Layouts: alternatives side by side
-        layout.template_list("BUCKETBUILDER_UL_pack_parts", "", bpy.data, "meshes", context.window_manager,
-                             "bucket_builder_pack_part", rows=3, maxrows=6)
-        # the distances first, together: the same settings as the build check's (the owner, 2026-12-10)
-        col = _split(layout)
-        dist = col.column(align=True)
-        dist.prop(st, "clearance_mm", text="Clearance Between Parts")
-        dist.prop(st, "clearance_aim_mm", text="Aim For")
-        dist.prop(st, "wall_clearance_mm", text="Wall Gap")
-        col.separator()
-        col.prop(st, "pack_preset")
-        col.prop(st, "pack_quality", slider=True)
-        col.prop(st, "pack_effort")
-        if st.pack_effort == 'STANDARD':
-            col.prop(st, "pack_minutes")
-        elif st.pack_effort == 'BEST':
-            col.prop(st, "pack_best_hours")
-            col.prop(st, "pack_stall_minutes")
-        elif st.pack_effort == 'OVERNIGHT':
-            col.prop(st, "pack_overnight_hours")
-        col.prop(st, "pack_mode")
-        if st.pack_mode == 'TILT':
-            row = col.row(align=True)
-            row.prop(st, "pack_tilt_min", text="Least")
-            row.prop(st, "pack_tilt_max", text="Most")
-            col.prop(st, "pack_tilt_spin")
-        sub = col.column(align=True)
-        sub.active = st.pack_mode in ('Z', 'TILT') or any(o.bucket_builder_pack_mode in ('Z', 'TILT') for o in sel)
-        sub.prop(st, "pack_z_step")
-        col.prop(st, "pack_max_density")
-        layout.prop(st, "pack_leave_room")
-        layout.prop(st, "pack_center")
-        layout.prop(st, "pack_overflow")
-        header, body = layout.panel("bucketbuilder_pack_advanced", default_closed=True)
-        header.label(text="Advanced")
-        if body is not None:
-            _split(body).prop(st, "pack_cell")
-            body.prop(st, "pack_keep_low")
-            idle = packing.TIMING.get('proc') is None
-            row = body.row()
-            row.enabled = idle
-            row.operator("bucketbuilder.pack_timing", icon='TIME',
-                         text="Measure Packer Speed" if idle else "Measuring...")
-        obj = context.active_object
-        if obj is not None and obj.type == 'MESH':
-            box = layout.box()
-            box.label(text=obj.name, icon='OBJECT_DATA')
-            col = _split(box)
-            col.prop(obj, "bucket_builder_pack_mode")
-            col.prop(obj, "bucket_builder_pack_lock")
-            col.prop(obj, "bucket_builder_pack_essential")
-        if st.pack_last:
-            col = layout.column(align=True)
-            col.active = False
-            _wrapped(col, st.pack_last, 'INFO')
-        col = layout.column(align=True)
-        col.active = False
-        _wrapped(col, "From Scratch packs every part again, first moving them beside the bucket; Improve "
-                      "Packing (Keep Trying while parts wait) starts from the layout as it is and keeps the "
-                      "best it finds; Fix Issues only makes small moves. All run in the "
-                      "background: Esc or Stop keeps the best so far, Ctrl+Z puts the parts back.", 'INFO')
+            row.scale_y = 1.4
+            row.operator("bucketbuilder.pack_stop", text="Stop and Keep Best", icon='CANCEL')
+            return
+        n = sum(n for n, _name in _PACK_COUNT.values())
+        # three actions (the owner's choice, 2026-11-19): from scratch, keep trying, fix issues
+        row = layout.row()
+        row.scale_y = 1.6
+        what = ("%d Selected" % len(sel)) if sel else ("%d Parts" % n if n else "")
+        op = row.operator("bucketbuilder.pack", icon='MOD_ARRAY',
+                          text=("Pack %s From Scratch" % what).replace("  ", " "))
+        op.selected_only = bool(sel)
+        op.improve = False
+        op.fix = 'NONE'
+        # "Keep Trying" when parts wait beside the bucket, "Improve Packing" when every part is in (the
+        # owner, 2026-11-24: the same action, named for what the user wants from it)
+        mon_ = monitor.get(context.scene)
+        waiting = (mon_.status().get('staged', 0) if mon_ is not None else 0)
+        row = layout.row(align=True)
+        row.scale_y = 1.2
+        op = row.operator("bucketbuilder.pack", icon='FILE_REFRESH',
+                          text="Keep Trying (%d waiting)" % waiting if waiting else "Improve")
+        op.selected_only = bool(sel)
+        op.improve = True
+        op.fix = 'NONE'
+        op = row.operator("bucketbuilder.pack", icon='MOD_NOISE', text="Fix Issues")
+        op.selected_only = bool(sel)
+        op.improve = False
+        op.fix = 'FIX'
+        _draw_results(layout, context)
+
+
+def _draw_results(layout, context):
+    """The last pack's numbers, as a table (or its line of text when there are no numbers)."""
+    st = props.settings(context.scene)
+    if not st.pack_last:
+        return
+    res = packing.LAST_RESULT
+    box = layout.box()
+    if res and res.get('scene') == context.scene.name and st.pack_last.startswith(res['msg']):
+        left = res['left']
+        box.label(text="Last Result", icon='ERROR' if left else 'CHECKMARK')
+        col = _split(box)
+        for name, value in (
+                ("Parts Packed", "%d of %d" % (res['placed'], res['total'])),
+                ("Buckets", "%d" % res['buckets']),
+                ("Build Height", "%.1f mm" % res['height'] + (" (first bucket)" if res['buckets'] > 1 else "")),
+                ("Density", "%.1f %%" % res['density']),
+                ("Time", "%.0f s" % res['seconds'] if res['seconds'] < 120 else "%.1f min" % (res['seconds'] / 60.0))):
+            row = col.row()
+            row.label(text=name)
+            row.label(text=value)
+        if res['first_height'] > res['height'] + 0.05 and res['buckets'] == 1:
+            box.label(text="First layout was %.1f mm: improved by %.1f mm" % (
+                res['first_height'], res['first_height'] - res['height']), icon='SORT_ASC')
+        if left:
+            _wrapped(box.column(align=True), "%d left beside the bucket (%s). Keep Trying, or turn on "
+                     "Overflow Into New Buckets." % (left, ", ".join(res['why']) or "stopped"), 'INFO')
+        rest = st.pack_last[len(res['msg']):].lstrip(". ")
+        if rest:
+            _wrapped(box.column(align=True), rest, 'INFO')
+        sub = box.column()
+        sub.active = False
+        sub.label(text="Ctrl+Z puts the parts back", icon='LOOP_BACK')
+    else:
+        col = box.column(align=True)
+        _wrapped(col, st.pack_last, 'INFO')
+
+
+class BUCKETBUILDER_PT_pack_compare(_PackChild, Panel):
+    bl_label = "Compare Layouts"
+    bl_idname = "BUCKETBUILDER_PT_pack_compare"
+    bl_options = {'DEFAULT_CLOSED'}
+
+    def draw(self, context):
+        from . import compare
+        if not packing.JOB['running']:
+            compare.draw(self.layout, props.settings(context.scene))
+
+
+class BUCKETBUILDER_PT_pack_fix(_PackChild, Panel):
+    bl_label = "Fix Issues Options"
+    bl_idname = "BUCKETBUILDER_PT_pack_fix"
+    bl_options = {'DEFAULT_CLOSED'}
+
+    def draw(self, context):
+        st = props.settings(context.scene)
+        col = _split(self.layout)
+        col.prop(st, "pack_jiggle_time", text="Time Limit")
+        col = self.layout.column(align=True)
+        col.prop(st, "pack_relax", toggle=True)
+        row = col.row(align=True)
+        row.prop(st, "pack_jiggle_minor", toggle=True)
+        row.prop(st, "pack_jiggle_major", toggle=True)
+        row.prop(st, "pack_jiggle_reseat", toggle=True)
+        sub = self.layout.column()
+        sub.active = False
+        _wrapped(sub, "Fix Issues only makes small moves to clear collisions and gaps that are too small; "
+                      "Improve starts from the layout as it is and keeps the best it finds.", 'INFO')
+
+
+class BUCKETBUILDER_PT_pack_advanced(_PackChild, Panel):
+    bl_label = "Advanced"
+    bl_idname = "BUCKETBUILDER_PT_pack_advanced"
+    bl_options = {'DEFAULT_CLOSED'}
+
+    def draw(self, context):
+        st = props.settings(context.scene)
+        _split(self.layout).prop(st, "pack_cell")
+        idle = packing.TIMING.get('proc') is None
+        row = self.layout.row()
+        row.enabled = idle
+        row.operator("bucketbuilder.pack_timing", icon='TIME',
+                     text="Measure Packer Speed" if idle else "Measuring...")
+
+
+PACK_PANELS = (BUCKETBUILDER_PT_pack, BUCKETBUILDER_PT_pack_parts, BUCKETBUILDER_PT_pack_spacing,
+               BUCKETBUILDER_PT_pack_rotation, BUCKETBUILDER_PT_pack_strategy, BUCKETBUILDER_PT_pack_finish,
+               BUCKETBUILDER_PT_pack_run, BUCKETBUILDER_PT_pack_compare, BUCKETBUILDER_PT_pack_fix,
+               BUCKETBUILDER_PT_pack_advanced)
 
 
 def _view3d(context):
@@ -1032,7 +1242,9 @@ CLASSES = (
     BUCKETBUILDER_PT_arrange,
     BUCKETBUILDER_PT_labels,
     BUCKETBUILDER_PT_report,
-    BUCKETBUILDER_PT_pack,
+    BUCKETBUILDER_OT_pack_preset_add,
+    BUCKETBUILDER_PT_pack_presets,
+) + PACK_PANELS + (
     # BUCKETBUILDER_PT_export,     (off until the UI Overhaul brings it back: the owner, 2026-12-11)
 )
 
@@ -1072,12 +1284,12 @@ _EXTRA = (('OBJECT_PT_visibility', draw_visibility),
 # ---------------------------------------------------------------------------
 
 def _panels():
-    return [c for c in CLASSES if issubclass(c, Panel)]
+    return [c for c in CLASSES if issubclass(c, Panel) and not issubclass(c, PresetPanel)]
 
 
 # which tab each panel was written for (read once, before any is moved)
 _TAB = {c: ('packer' if getattr(c, 'bl_category', '') == "Bucket Packer" else 'monitor') for c in CLASSES
-        if issubclass(c, Panel)}
+        if issubclass(c, Panel) and not issubclass(c, PresetPanel)}
 
 
 def _place():

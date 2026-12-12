@@ -39,6 +39,7 @@ OBJECT_MODE_ITEMS = (('DEFAULT', "Bucket Default", "Use the rotation of its mesh
     + MODE_ITEMS
 MESH_MODE_ITEMS = (('DEFAULT', "Default", "Use the rotation of the part's collection or the bucket"),) + MODE_ITEMS
 COLLECTION_MODE_ITEMS = (('DEFAULT', "Bucket Default", "Use the rotation set in the Autopacking panel"),) + MODE_ITEMS
+LAST_RESULT = {}                    # the last pack's numbers (results summary in the panel)
 _MODE = {'FIXED': 'fixed', 'Z': 'z', 'FREE': 'free', 'TILT': 'tilt'}
 COUNT_ITEMS = (
     ('COPIES', "Copies", "Pack the copies there are"),
@@ -682,6 +683,12 @@ class BUCKETBUILDER_OT_pack(Operator):
             why = sorted({u[2] for u in res.unplaced}) or ['stopped']
             msg += "; %d left beside the volume (%s)" % (missing, ", ".join(why))
         self.report({'WARNING'} if missing else {'INFO'}, msg)
+        # the numbers behind the line, for the panel's results summary (shown while pack_last starts with msg)
+        LAST_RESULT.clear()
+        LAST_RESULT.update(scene=context.scene.name, msg=msg, mode=self._mode, placed=len(res.placements),
+                           total=total, buckets=n_buckets, height=rep.height, density=100.0 * (rep.density or 0.0),
+                           seconds=time.perf_counter() - self._t0, first_height=first_h or 0.0,
+                           left=missing, why=sorted({u[2] for u in res.unplaced}) if missing else [])
         props.settings(context.scene).pack_last = msg
         props.settings(context.scene).last_message = msg[:200]
         if self._mode != 'pack':

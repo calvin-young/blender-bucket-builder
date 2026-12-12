@@ -407,7 +407,7 @@ class BucketBuilderSettings(PropertyGroup):
 
     # the packer (experimental)
     pack_mode: EnumProperty(
-        name="Rotation", default='FREE',
+        name="Default Rotation", default='FREE',
         items=(('FIXED', "Fixed", "Keep each part's rotation; only move it"),
                ('Z', "About Z", "Turn parts about the vertical axis"),
                ('FREE', "Free", "Any of the 24 axis-aligned orientations of a part's principal axes"),
@@ -444,7 +444,7 @@ class BucketBuilderSettings(PropertyGroup):
         name="Cell Size", default=1.0, min=0.25, max=5.0, precision=2,
         description="Voxel size of the packer in millimeters; smaller packs tighter and slower")
     pack_effort: EnumProperty(
-        name="Effort", default='STANDARD',
+        name="Search Time", default='STANDARD',
         items=(('QUICK', "Quick", "The first layout and a few seconds of looking for better ones (15 s): "
                 "for a quick look, or a day's work that just has to go in"),
                ('STANDARD', "Normal", "Looks for better layouts for the Time given (1 minute by default)"),
@@ -456,7 +456,7 @@ class BucketBuilderSettings(PropertyGroup):
         description="How hard the packer tries. It keeps the best layout found so far, so it can be "
                     "stopped at any time")
     pack_minutes: FloatProperty(
-        name="Time (min)", default=1.0, min=0.0, soft_max=30.0, precision=1, step=10,
+        name="Minutes", default=1.0, min=0.0, soft_max=30.0, precision=1, step=10,
         description="How long the packer looks for better layouts after its first one, in minutes "
                     "(it stops sooner when the build cannot get lower). If parts are still left out, or "
                     "the build is near the top, it takes up to this long once more. 0: the first layout only")
@@ -467,7 +467,7 @@ class BucketBuilderSettings(PropertyGroup):
         description="Time in seconds (the same setting as Time in minutes)")
     pack_best_hours: FloatProperty(
         name="Time Limit", default=2.0, min=0.05, soft_max=48.0, precision=2,
-        description="Effort Thorough: the longest the packer may run, in hours")
+        description="Search Time Thorough: the longest the packer may run, in hours")
     pack_jiggle_time: FloatProperty(
         name="Jiggle Time", default=60.0, min=1.0, soft_max=600.0, precision=0, subtype='TIME_ABSOLUTE',
         description="The longest Jiggle may run, in seconds (it stops sooner once every rule is kept)")
@@ -483,12 +483,12 @@ class BucketBuilderSettings(PropertyGroup):
                     "in free room elsewhere in the build (up to three parts)")
     pack_overnight_hours: FloatProperty(
         name="Overnight Limit", default=12.0, min=0.1, soft_max=72.0, precision=1,
-        description="Effort Overnight: the longest the packer may run, in hours")
+        description="Search Time Overnight: the longest the packer may run, in hours")
     pack_stall_minutes: FloatProperty(
         name="Give Up After", default=10.0, min=0.5, soft_max=120.0, precision=1,
-        description="Effort Thorough: stop once no better layout has turned up for this many minutes")
+        description="Search Time Thorough: stop once no better layout has turned up for this many minutes")
     pack_preset: EnumProperty(
-        name="Goal", default='OVERNIGHT',
+        name="Priority", default='OVERNIGHT',
         items=(('OVERNIGHT', "Big Parts First", "Fit as much as possible, big parts first: when not "
                 "everything fits, what is left over is small parts, which are easier to fit into the next "
                 "build (and a big part that fails is reprinted sooner). Then build as low as possible"),
@@ -497,7 +497,8 @@ class BucketBuilderSettings(PropertyGroup):
                ('RUSH', "Lowest Build", "Big parts first, then the lowest build, ignoring how even the "
                 "layers are"),
                ('QUALITY', "Even Layers", "Big parts first, then the most even density from layer to layer")),
-        description="What the packer looks for")
+        description="What counts most when not everything fits, and after that: like the "
+                    "packing strategy of other print-prep packers")
     pack_quality: IntProperty(
         name="Part Quality", default=50, min=0, max=100, subtype='PERCENTAGE',
         description="How much part quality counts against packing density. 0 %: fit as much as possible "
@@ -524,7 +525,7 @@ class BucketBuilderSettings(PropertyGroup):
         default=5.0, min=0.0, soft_max=20.0, precision=2, step=50, update=_poke)
 
     clearance_aim_mm: FloatProperty(
-        name="Aim",
+        name="Preferred Clearance",
         description="The clearance parts should have where there is room, in millimeters: Fix Issues "
                     "with Relax spends spare room raising gaps toward it. The clearance beside "
                     "Clearance Between Parts stays the least, below which a pair is a warning",
@@ -559,8 +560,8 @@ class BucketBuilderSettings(PropertyGroup):
         description="A layout with the settings of this panel", default=False)
     pack_relax: BoolProperty(
         name="Relax",
-        description="After fixing, spend spare room raising the gaps between parts toward the Aim "
-                    "clearance (without tightening the layout)",
+        description="After fixing, spend spare room raising the gaps between parts toward the Preferred "
+                    "Clearance (without tightening the layout)",
         default=True)
 
     detect_enclosed: BoolProperty(

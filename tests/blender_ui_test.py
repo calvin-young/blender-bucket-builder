@@ -37,7 +37,7 @@ class FakeLayout:
     def __setattr__(self, name, value):
         assert name in ('use_property_split', 'use_property_decorate', 'scale_y', 'scale_x',
                         'alert', 'enabled', 'active', 'alignment', 'operator_context',
-                        'ui_units_x'), name
+                        'ui_units_x', 'emboss'), name
         self._attrs[name] = value
 
     def _icon(self, kw):
@@ -107,7 +107,7 @@ class FakeLayout:
             layout = FakeLayout()
             cls.draw_item(ListHolder, CONTEXT[0], layout, data, rows[i], 0, active_data, active_prop, i)
             texts = [t for k, t in LOG[n0:] if k == 'label' and t]   # (an icon alone is not text)
-            assert len(texts) == 1, ('a row of the list has one line of text', texts)
+            assert len(texts) == 1 or (tag and texts), ('a row of the list has one line of text', texts)
             LOG.append(('row' + tag, texts[0]))
             if i == active and not tag:
                 LOG.append(('lit', texts[0]))
@@ -187,8 +187,8 @@ def draw_all(context, tag):
     context = Context(context)
     CONTEXT[0] = context
     for cls in ui.CLASSES:
-        if not issubclass(cls, bpy.types.Panel):
-            continue
+        if not issubclass(cls, bpy.types.Panel) or cls.__name__.endswith('_presets'):
+            continue                                    # (a preset panel is Blender's own Menu.draw_preset)
         poll = getattr(cls, 'poll', None)
         if poll is not None and not cls.poll(context):
             continue
@@ -254,7 +254,8 @@ def main():
     for idname in ('bucketbuilder_display_style', 'bucketbuilder_display_colors'):
         assert ('panel', idname) in LOG, idname
     # the panels are separate ones now, each with its own header
-    tops = [c.bl_label for c in ui.CLASSES if issubclass(c, bpy.types.Panel) and not getattr(c, 'bl_parent_id', '')]
+    tops = [c.bl_label for c in ui.CLASSES if issubclass(c, bpy.types.Panel) and not getattr(c, 'bl_parent_id', '')
+            and not c.__name__.endswith('_presets')]
     # (Settings moved to the add-on's preferences, Export is off until the UI Overhaul: 2026-12-11)
     assert tops == ['Bucket Builder', 'Build Volume', 'Collision Detection', 'Part Quality', 'Manual Packing', 'Labels',
                     'Build Report', 'Autopacking'], tops
@@ -529,7 +530,7 @@ def main():
     # where the panels live (#38): Scene Properties, renamed tabs, and back
     p = props.prefs()
     p.panel_location = 'SCENE'
-    panels = [c for c in ui.CLASSES if issubclass(c, bpy.types.Panel)]
+    panels = ui._panels()
     assert all(c.is_registered and c.bl_space_type == 'PROPERTIES' and c.bl_context == 'scene' for c in panels)
     draw_all(bpy.context, 'in Scene Properties')
     p.panel_location = 'SIDEBAR'
