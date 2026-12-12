@@ -33,9 +33,15 @@ if [ -n "$ZIP" ]; then
 else
     echo "Decal Press: not found (label journeys will fail)"
 fi
+# the 3MF add-on (the owner's fork), for the export journey: THREEMF_ZIP=<zip>, else the newest local build
+TMF=${THREEMF_ZIP:-$(ls -t "$HOME"/data/3mf/builds/io_mesh_3mf-*.zip 2>/dev/null | head -1)}
+if [ -n "$TMF" ]; then
+    mkdir -p "$EXT/ThreeMF_io" && (cd "$EXT/ThreeMF_io" && unzip -q "$TMF" && if [ -d io_mesh_3mf ]; then mv io_mesh_3mf/* . && rmdir io_mesh_3mf; fi)
+    echo "3MF add-on: $(basename "$TMF")"
+fi
 BLENDER_USER_RESOURCES="$WORK/res" BLENDER_USER_CONFIG="$WORK/cfg" "$BLENDER" -b --factory-startup --python-expr "
 import bpy, addon_utils
-for m in ('bl_ext.user_default.bucket_builder', 'bl_ext.user_default.decal_press'):
+for m in ('bl_ext.user_default.bucket_builder', 'bl_ext.user_default.decal_press', 'bl_ext.user_default.ThreeMF_io'):
     try:
         addon_utils.enable(m, default_set=True)
     except Exception as e:

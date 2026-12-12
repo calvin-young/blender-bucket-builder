@@ -66,8 +66,11 @@ the list to go to it.
 
 ## 5. Export
 
-**File > Export > 3MF** (the 3MF add-on), with only the parts inside the bucket selected if others wait
-beside it. Then open the 3MF in your printer's software as usual.
+Select the parts in the bucket (others may wait beside it), then **File > Export > 3D Manufacturing
+Format (.3mf)** (the 3MF add-on). In the export options set **Export As: A Print File** and tick
+**Selection Only**: a print file keeps every part where it sits. The add-on's default centers the parts
+on the origin, as an FDM slicer wants, which would move your build. Then open the 3MF in your printer's
+software as usual. (Checked by re-importing: same parts, same places, Build OK.)
 
 ## If something looks wrong
 
