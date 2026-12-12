@@ -5,6 +5,11 @@ before 1.6.4 are in `AGENTS.md` ("Working notes: state") and the GitHub releases
 
 ## Unreleased
 
+* **Plainer verdict:** "2 Pairs Too Close" (was "2 Clearance Warnings"), "1 Part Too Close to a Wall" (was
+  "Within Wall Gap"), "Touching a Wall" without "(needs 0.001 mm)". The getting-started guide's export step
+  is checked by a journey: File > Export > 3MF with **Export As: A Print File** keeps every part in place
+  (the 3MF add-on's default centers the parts).
+
 * **Getting started** guide for Magics / Netfabb users new to Blender (docs/GETTING_STARTED.md, linked
   from the README). The status line says "N Parts Waiting Beside the Bucket" (was "Staged Outside"), and no
   longer speaks of "the others" when every part waits beside it (#65).
