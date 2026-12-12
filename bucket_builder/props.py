@@ -695,7 +695,7 @@ class BucketBuilderSettings(PropertyGroup):
     grid_new_parts: BoolProperty(
         name="Lay Out Imported Parts", default=False,
         description="After an import, put the new parts on a grid beside the bucket, so each can be seen "
-                    "and picked before packing (#73)")
+                    "and picked before packing (#73)", update=lambda self, ctx: __import__(__package__ + '.parttools', fromlist=['seed']).seed(ctx.scene))
     snap_to_volume: BoolProperty(
         name="Snap to Build Volume",
         description="While this is on, parts snap to the edges and corners of the build volume "

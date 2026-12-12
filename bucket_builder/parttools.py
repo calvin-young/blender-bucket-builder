@@ -26,8 +26,9 @@ def _box(o, k):
     return P.min(0), P.max(0)
 
 
-def grid_beside(scene, objs):
-    """Put the parts on a grid on the floor beside the bucket (+X side), biggest first, GAP_MM apart."""
+def grid_beside(scene, objs, avoid=()):
+    """Put the parts on a grid on the floor beside the bucket (+X side), biggest first, GAP_MM apart, in
+    rows after those of the parts in `avoid` that already sit there."""
     from .packing import mm_per_unit, volume_mm
     objs = list(objs)
     if not objs:
@@ -38,6 +39,10 @@ def grid_beside(scene, objs):
     objs.sort(key=lambda o: -np.prod(boxes[o.as_pointer()][1] - boxes[o.as_pointer()][0]))
     cols = max(1, int(math.ceil(math.sqrt(len(objs)))))
     x0, y = vhi[0] + 30.0, vlo[1]
+    for o in avoid:
+        lo, hi = _box(o, k)
+        if hi[0] > vhi[0]:
+            y = max(y, hi[1] + GAP_MM)
     for r in range(0, len(objs), cols):
         row = objs[r:r + cols]
         x, depth = x0, 0.0
@@ -77,7 +82,9 @@ class BUCKETBUILDER_OT_grid_beside(bpy.types.Operator):
 
     def execute(self, context):
         sel = _parts(context.selected_objects)
-        n = grid_beside(context.scene, sel or outside_volume(context))
+        objs = sel or outside_volume(context)
+        mine = {o.as_pointer() for o in objs}
+        n = grid_beside(context.scene, objs, [o for o in outside_volume(context) if o.as_pointer() not in mine])
         self.report({'INFO'}, "Laid out %d parts" % n)
         return {'FINISHED'}
 
@@ -106,6 +113,10 @@ class BUCKETBUILDER_OT_turn_90(bpy.types.Operator):
             c = Matrix.Translation(((lo + hi) * 0.5).tolist())
             o.matrix_world = c @ R @ c.inverted() @ o.matrix_world
         return {'FINISHED'}
+
+
+def _tris_text(n):
+    return "%.1f M" % (n / 1e6) if n >= 1e6 else "%d k" % round(n / 1e3)
 
 
 def triangles(me):
@@ -161,6 +172,12 @@ class BUCKETBUILDER_OT_decimate(bpy.types.Operator):
 
 
 _KNOWN = {}
+ANY_NEW = False          # (tests: operators run from Python are not in the operator history)
+
+
+def seed(scene):
+    """The parts there are now: only parts that arrive after this are laid out."""
+    _KNOWN[scene.name] = {o.as_pointer() for o in scene.objects}
 
 
 def _after_import():
@@ -175,8 +192,9 @@ def _after_import():
     new = [o for o in scene.objects if o.as_pointer() not in known]
     ops = bpy.context.window_manager.operators
     last = ops[-1].bl_idname if len(ops) else ''
-    if new and 'IMPORT' in last.upper():
-        grid_beside(scene, _parts(new))
+    if new and ('IMPORT' in last.upper() or ANY_NEW):
+        mine = {o.as_pointer() for o in new}
+        grid_beside(scene, _parts(new), [o for o in _parts(scene.objects) if o.as_pointer() not in mine])
         bpy.ops.ed.undo_push(message="Lay Out Imported Parts")
     return None
 
@@ -214,9 +232,9 @@ def draw(layout, context):
         box = layout.box()
         box.alert = True
         if over:
-            box.label(text="Build: %.1f M triangles" % (total / 1e6), icon='ERROR')
+            box.label(text="Build: %s triangles" % _tris_text(total), icon='ERROR')
         for o, n in heavy[:3]:
-            box.label(text="%s: %.1f M triangles" % (o.name, n / 1e6), icon='MESH_DATA')
+            box.label(text="%s: %s triangles" % (o.name, _tris_text(n)), icon='MESH_DATA')
         if len(heavy) > 3:
             box.label(text="and %d more parts" % (len(heavy) - 3), icon='BLANK1')
         box.alert = False
