@@ -635,7 +635,14 @@ def _colliding(mon, only=None, view=0):
     return entry[2]
 
 
-def _tint_list(mon, p, shaders, only=None, view=0):
+def _mesh_slots(mon, only=None, view=0):
+    """The visible parts whose mesh has a defect (#75), lightest first."""
+    hidden = mon.hidden_slots()
+    slots = [m[0] for m in mon.mesh_issues() if m[0] not in hidden and (only is None or m[0] in only)]
+    return sorted(slots, key=mon.world.part_triangles)
+
+
+def _tint_list(mon, p, shaders, only=None, view=0, source=None):
     """What the shading pass draws: ([(batch, matrix), ...] for the parts that
     are shaded, a batch of outline boxes for those beyond the triangle budget
     or None, the number of triangles).  Worked out when results or positions
@@ -645,8 +652,9 @@ def _tint_list(mon, p, shaders, only=None, view=0):
     budget = int((p.tint_budget if p else 4.0) * 1e6)
     sh = shaders.get('tint')
     stamp = (mon.view().stamp, mon.move_serial, mon.cold_serial,
-             None if only is None else frozenset(only), budget, sh is None)
-    ckey = (mon.scene_uid, view)
+             None if only is None else frozenset(only), budget, sh is None,
+             len(mon.mesh_issues()) if source is not None else 0)
+    ckey = (mon.scene_uid, view, source is not None)
     entry = lists.get(ckey)
     if entry is not None and entry[0] is mon and entry[1] == stamp:
         return entry[2], entry[3], entry[4]
@@ -656,7 +664,7 @@ def _tint_list(mon, p, shaders, only=None, view=0):
     boxed = []
     used = 0
     # lightest first, so that as many parts as possible fit the budget
-    for slot in _colliding(mon, only, view):
+    for slot in (_colliding(mon, only, view) if source is None else source(mon, only, view)):
         n = w.part_triangles(slot)
         if sh is None or used + n > budget:
             boxed.append(slot)
@@ -684,7 +692,7 @@ def _tint_list(mon, p, shaders, only=None, view=0):
     return items, box_batch, used
 
 
-def _draw_tint(mon, p, shaders, persp_matrix, bias, srgb, viewport, ui, color, only=None, view=0):
+def _draw_tint(mon, p, shaders, persp_matrix, bias, srgb, viewport, ui, color, only=None, view=0, source=None):
     """Shade every colliding part so the parts at fault stand out.
 
     Parts are shaded lightest first until the triangle budget is used up; the
@@ -694,7 +702,7 @@ def _draw_tint(mon, p, shaders, persp_matrix, bias, srgb, viewport, ui, color, o
     strength = p.tint_strength if p else 0.5
     if strength <= 0.0:
         return 0
-    items, box_batch, used = _tint_list(mon, p, shaders, only, view)
+    items, box_batch, used = _tint_list(mon, p, shaders, only, view, source)
     if items:
         sh = shaders['tint']
         sh.bind()
@@ -1100,6 +1108,11 @@ def draw_scene(mon, st, p, persp_matrix, window_matrix, view_distance, viewport,
             if st.show_tint:
                 drawn[0] = _draw_tint(mon, p, shaders, persp_matrix, tint_bias, srgb, viewport, ui,
                                       col_c, only, view)
+                if mon.mesh_issues():
+                    # parts whose mesh is not a clean solid, in orange (#75)
+                    col_m = tuple(getattr(p, 'color_clearance', (1.0, 0.55, 0.1, 1.0))) if p else (1.0, 0.55, 0.1, 1.0)
+                    drawn[0] += _draw_tint(mon, p, shaders, persp_matrix, tint_bias, srgb, viewport, ui,
+                                           col_m, only, view, source=_mesh_slots)
             pq = _pq_batch(mon, shaders, only)
             if pq is not None:
                 # print-quality faces (#51): under the problems, a quieter hatch of their own color

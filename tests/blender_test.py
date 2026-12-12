@@ -1098,8 +1098,8 @@ def main():
     update()
     mon = settle()
     texts = {p['a']: p['mesh'] for p in mon.problems() if p['kind'] == 'MESH'}
-    check(good.name not in texts and 'open edge' in texts.get(hole.name, '') and texts.get(flip.name) == 'inside out'
-          and texts.get(mirror.name) == 'inside out', 'open, inside-out and mirrored meshes are named (#29)', texts)
+    check(good.name not in texts and 'open edge' in texts.get(hole.name, '') and texts.get(flip.name) == 'Unpredictable: inside out'
+          and texts.get(mirror.name) == 'Unpredictable: inside out', 'open, inside-out and mirrored meshes are named (#29)', texts)
     check('touch' not in texts and 'overlap' not in texts,
           'shells touching or overlapping within a part are not named: slicing fuses them (2026-12-01)', texts)
     check(mon.status()['mesh'] >= 3 and any('With Mesh Errors' in t for t, _ in bc.overlay.summary(mon.status())[1]),

@@ -128,6 +128,26 @@ def health_text(h, det):
     return ', '.join(said)
 
 
+# Provisional triage of mesh defects by what they do to a print (#75; docs/DECISIONS.md "Mesh defects by
+# severity"). Not measured on prints yet: the owner or a tester should correct the thresholds.
+OPEN_MINOR = 10          # open edges up to this many: a small gap that slicers close, likely prints fine
+SEVERITY_WORDS = {'MINOR': "Likely fine", 'RISKY': "Unpredictable", 'SEVERE': "May be rejected"}
+
+
+def mesh_severity(h, det):
+    """'MINOR' (likely prints fine), 'RISKY' (unpredictable) or 'SEVERE' (may be rejected by the
+    printer software), or '' with nothing wrong."""
+    if h is None:
+        return ''
+    if h['open'] > OPEN_MINOR:
+        return 'SEVERE'           # real holes: inside and outside are not defined
+    if h['nonmanifold'] or h['flipped'] or h['volume'] * det < 0:
+        return 'RISKY'            # which side is solid depends on how the slicer repairs it
+    if h['open']:
+        return 'MINOR'
+    return ''
+
+
 class ObjState:
     __slots__ = ('uid', 'name', 'in_world', 'skipped', 'data_uid', 'shareable', 'ntri', 'sig',
                  'hidden')
@@ -1655,6 +1675,8 @@ class Monitor:
             det = float(np.linalg.det(w.O_L[slot]))
             text = health_text(h, det)
             if text:
+                sev = mesh_severity(h, det)
+                text = "%s: %s" % (SEVERITY_WORDS[sev], text) if sev else text
                 out.append((slot, text, repair.fix_text(repair.steps_for(h, det))))
         self._mesh_cache = (key, out)
         return out
