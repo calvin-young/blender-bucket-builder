@@ -34,11 +34,11 @@ Lock. The problems were presentation:
 | 4 | No saved profiles | **Fixed**: Blender's preset popover in the panel header, every packing setting |
 | 5 | Jargon: "Aim For", "Goal", "Effort", "Time (min)" | **Fixed** (labels only, identifiers kept): Preferred, Priority, Search Time, Minutes; Spacing in mm, Max Density in % |
 | 6 | Lock only in a box for the active object | **Improved**: a Lock ... in Place toggle under the list |
-| 7 | "Big Parts First" etc. still need their tooltips; no built-in starter presets (Quality First, Fewest Buckets as presets, not only in Compare) | Open |
-| 8 | No estimate of the result before packing (how many buckets this job will need) | Open (PACKER_UX option (c) covers the trade-off line after packing) |
-| 9 | Lock is per object; no "lock all packed parts" / "pack only what's waiting" shortcut beside Pack | Open |
-| 10 | Bucket list and overflow are separate from the result: the result doesn't list buckets one by one | Open |
-| 11 | Per-part quantity does not show "packed n of m" after a run | Open |
+| 7 | "Big Parts First" etc. needed their tooltips; no starter presets | **Fixed** (round 2): plain tooltips; Print Quality First, Fewest Buckets, Quick Check installed into the preset menu |
+| 8 | No estimate before packing | **Fixed**: "At least N mm tall" / "At least N buckets" above Pack (a lower bound from part volume at Max Density) |
+| 9 | No "lock everything packed" shortcut | **Fixed**: Lock Packed / Unlock All under the Pack buttons (then Pack places only the waiting parts) |
+| 10 | Result didn't break down by bucket | **Fixed**: parts per bucket in the Buckets row (heights per bucket still open) |
+| 11 | No "packed n of m" per part | **Fixed**: the Qty column shows n/m in red for parts not all packed |
 
 Kept on purpose: the three actions Pack From Scratch / Improve (Keep Trying) / Fix Issues (the owner's
 choice, 2026-11-19); Blender-native widgets only (sub-panels, UIList, preset popover).

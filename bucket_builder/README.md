@@ -307,6 +307,12 @@ of the **Last Result**: parts packed, buckets, build height, density, time.
 The preset button in the panel's header saves and loads every packing
 setting as a named preset (Blender's own presets, kept with your user
 settings, so every file can use them).
+Three starter presets come with the add-on: Print Quality First, Fewest
+Buckets and Quick Check. Above the Pack button an estimate says how tall
+the build will be at least (or how many buckets), from the parts' volume at
+Max Density. **Lock Packed** locks every part inside the bucket, so the next
+Pack places only the parts waiting beside it; **Unlock All** frees them. After a
+pack, the part list's Qty shows packed / wanted in red for a part not all packed.
 
 **Pack** arranges the selected parts (or all visible parts when nothing is
 selected) in the build volume. Parts marked **Locked** stay where they are and

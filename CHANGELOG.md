@@ -5,6 +5,11 @@ before 1.6.4 are in `AGENTS.md` ("Working notes: state") and the GitHub releases
 
 ## 1.13.0 (2026-12-12)
 
+* **Autopacking, round 2:** starter presets (Print Quality First, Fewest Buckets, Quick Check) in the
+  preset menu; an estimate above Pack ("At least N mm tall" or "At least N buckets", from the parts'
+  volume at Max Density); Lock Packed / Unlock All; the result counts parts per bucket, and the part
+  list shows packed n/m in red for parts not all packed; plainer Priority tooltips.
+
 * **Autopacking, reorganized for people used to other packers** (docs/PACKER_UI_REVIEW.md): sub-panels in
   the order of the work, Parts, Spacing (mm), Rotation, Strategy, After Packing, then Pack and a **Last
   Result** table (parts packed, buckets, build height, density, time); Compare Layouts, Fix Issues Options
