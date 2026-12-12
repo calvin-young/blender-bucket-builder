@@ -489,14 +489,15 @@ class BucketBuilderSettings(PropertyGroup):
         description="Search Time Thorough: stop once no better layout has turned up for this many minutes")
     pack_preset: EnumProperty(
         name="Priority", default='OVERNIGHT',
-        items=(('OVERNIGHT', "Big Parts First", "Fit as much as possible, big parts first: when not "
-                "everything fits, what is left over is small parts, which are easier to fit into the next "
-                "build (and a big part that fails is reprinted sooner). Then build as low as possible"),
-               ('COUNT', "Most Parts", "Fit as many parts as possible: when not everything fits, small "
-                "parts first, and big ones may be left over. Then build as low as possible"),
-               ('RUSH', "Lowest Build", "Big parts first, then the lowest build, ignoring how even the "
-                "layers are"),
-               ('QUALITY', "Even Layers", "Big parts first, then the most even density from layer to layer")),
+        items=(('OVERNIGHT', "Big Parts First", "Default. Largest parts are placed first, so if the job doesn't "
+                "fit, the small parts are left over (easy to fit in the next build, and a big failed part is "
+                "reprinted sooner). Then as low as possible"),
+               ('COUNT', "Most Parts", "As many parts as possible, smallest first: when the job doesn't fit, "
+                "big parts may be left over. Then as low as possible"),
+               ('RUSH', "Lowest Build", "Largest first, then the lowest build height (shortest print), "
+                "however uneven the density from layer to layer"),
+               ('QUALITY', "Even Layers", "Largest first, then the most even density from layer to layer "
+                "(even heat through the build), even if a little taller")),
         description="What counts most when not everything fits, and after that: like the "
                     "packing strategy of other print-prep packers")
     pack_quality: IntProperty(

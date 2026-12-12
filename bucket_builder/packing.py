@@ -111,6 +111,54 @@ def pack_mode(o, st):
     return rotation_rule(o, st)[0]
 
 
+_VOL = {}                           # (mesh name, vertex count, face count) -> volume in mesh units
+
+
+def _mesh_volume(me):
+    """A closed mesh's volume (divergence theorem over its triangles), memoized per mesh."""
+    key = (me.name, len(me.vertices), len(me.polygons))
+    v = _VOL.get(key)
+    if v is None:
+        me.calc_loop_triangles()
+        n = len(me.loop_triangles)
+        co = np.empty(len(me.vertices) * 3, np.float64)
+        me.vertices.foreach_get('co', co)
+        tri = np.empty(n * 3, np.int64)
+        me.loop_triangles.foreach_get('vertices', tri)
+        P = co.reshape(-1, 3)[tri.reshape(-1, 3)]
+        v = abs(float(np.einsum('ij,ij->i', P[:, 0], np.cross(P[:, 1], P[:, 2])).sum()) / 6.0) if n else 0.0
+        if len(_VOL) > 2000:
+            _VOL.clear()
+        _VOL[key] = v
+    return v
+
+
+def estimate(context):
+    """Before packing: (height in mm, buckets) the parts to pack need at least at Max Density, from their
+    volumes and the bucket's floor (a lower bound: real layouts leave gaps), or None."""
+    st = props.settings(context.scene)
+    if st.pack_max_density <= 0.0:
+        return None
+    sel = [o for o in context.selected_objects if o.type == 'MESH']
+    try:
+        move, _locked = candidates(context, bool(sel))
+        k = mm_per_unit(context.scene, move)
+        vlo, vhi = volume_mm(context.scene, k)
+    except Exception:                                  # noqa: BLE001  (an estimate is never worth an error)
+        return None
+    vol = 0.0
+    for o in move:
+        count = 1
+        if getattr(o.data, 'bucket_builder_pack_count', 'COPIES') == 'FILL':
+            return None
+        vol += _mesh_volume(o.data) * abs(o.matrix_world.to_3x3().determinant()) * k ** 3 * count
+    size = np.asarray(vhi) - np.asarray(vlo)
+    if vol <= 0.0 or size.min() <= 0.0:
+        return None
+    height = vol / (size[0] * size[1] * st.pack_max_density / 100.0)
+    return height, int(np.ceil(height / size[2])) if height > 0 else 1
+
+
 def pack_count(o):
     """(how many, 'COPIES' / 'AT_LEAST' / 'FILL') for the part an object belongs to (its mesh's setting)."""
     me = o.data
@@ -684,8 +732,16 @@ class BUCKETBUILDER_OT_pack(Operator):
             msg += "; %d left beside the volume (%s)" % (missing, ", ".join(why))
         self.report({'WARNING'} if missing else {'INFO'}, msg)
         # the numbers behind the line, for the panel's results summary (shown while pack_last starts with msg)
+        per_mesh, per_bucket = {}, {}
+        for objs in self._objects:
+            for o in objs:
+                n_in, n_all = per_mesh.get(o.data.as_pointer(), (0, 0))
+                per_mesh[o.data.as_pointer()] = (n_in + (o.as_pointer() in placed), n_all + 1)
+        for p in res.placements:
+            b = int(getattr(p, 'bucket', 0) or 0)
+            per_bucket[b] = per_bucket.get(b, 0) + 1
         LAST_RESULT.clear()
-        LAST_RESULT.update(scene=context.scene.name, msg=msg, mode=self._mode, placed=len(res.placements),
+        LAST_RESULT.update(per_mesh=per_mesh, per_bucket=[per_bucket[b] for b in sorted(per_bucket)],scene=context.scene.name, msg=msg, mode=self._mode, placed=len(res.placements),
                            total=total, buckets=n_buckets, height=rep.height, density=100.0 * (rep.density or 0.0),
                            seconds=time.perf_counter() - self._t0, first_height=first_h or 0.0,
                            left=missing, why=sorted({u[2] for u in res.unplaced}) if missing else [])
@@ -1211,7 +1267,53 @@ class BUCKETBUILDER_PT_object_packing(bpy.types.Panel):
             col.prop(o.data, "bucket_builder_pack_min")
 
 
-CLASSES = (BUCKETBUILDER_OT_pack, BUCKETBUILDER_OT_pack_stop, BUCKETBUILDER_OT_pack_timing,
+class BUCKETBUILDER_OT_pack_lock_packed(bpy.types.Operator):
+    """Lock every part that is inside the bucket, so the next pack leaves them where they are and only
+    places the parts waiting beside it (unlock: every locked part of the bucket is free again)"""
+    bl_idname = "bucketbuilder.pack_lock_packed"
+    bl_label = "Lock Packed Parts"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    unlock: BoolProperty(default=False, options={'SKIP_SAVE'})
+
+    def execute(self, context):
+        from . import buckets
+        scene = context.scene
+        if self.unlock:
+            objs = [o for o in buckets.members(scene, scene.objects) if o.type == 'MESH' and o.bucket_builder_pack_lock]
+            for o in objs:
+                o.bucket_builder_pack_lock = False
+            self.report({'INFO'}, "Unlocked %d parts" % len(objs))
+            return {'FINISHED'}
+        move, _locked = candidates(context, False)
+        k = mm_per_unit(scene, move)
+        vlo, vhi = volume_mm(scene, k)
+        n = 0
+        for o in move:
+            mw = np.array(o.matrix_world, dtype=np.float64)
+            P = np.array([mw @ np.array([*c, 1.0]) for c in o.bound_box])[:, :3] * k
+            if np.all(P.min(0) >= np.asarray(vlo) - 1e-6) and np.all(P.max(0) <= np.asarray(vhi) + 1e-6):
+                o.bucket_builder_pack_lock = True
+                n += 1
+        self.report({'INFO'}, "Locked %d packed parts: the next pack places only the others" % n)
+        return {'FINISHED'}
+
+
+def install_presets():
+    """Copy the starter packing presets into the user's preset folder, never over one of the same name."""
+    import shutil
+    src = os.path.join(os.path.dirname(__file__), "presets")
+    try:
+        dst = bpy.utils.user_resource('SCRIPTS', path=os.path.join("presets", "bucket_builder", "packing"),
+                                      create=True)
+        for f in os.listdir(src):
+            if f.endswith('.py') and not os.path.exists(os.path.join(dst, f)):
+                shutil.copyfile(os.path.join(src, f), os.path.join(dst, f))
+    except OSError:
+        pass                                    # (a read-only profile: no starter presets)
+
+
+CLASSES = (BUCKETBUILDER_OT_pack, BUCKETBUILDER_OT_pack_lock_packed, BUCKETBUILDER_OT_pack_stop, BUCKETBUILDER_OT_pack_timing,
            BUCKETBUILDER_PT_collection_packing, BUCKETBUILDER_PT_object_packing)
 
 
@@ -1258,6 +1360,7 @@ def register():
         description="When some parts are marked essential, the packer places all of them first, "
                     "and the others only where there is room left")
     tempdir.sweep_stale()                      # (job folders left by a crashed session)
+    install_presets()
 
 
 def unregister():

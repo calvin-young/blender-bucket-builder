@@ -205,10 +205,27 @@ class BUCKETBUILDER_UL_pack_parts(UIList):
         r = row.row(align=True)
         r.ui_units_x = 2.6
         r.active = count != 'COPIES'
+        got = _last_counts(context).get(item.as_pointer())
+        if got is not None and got[0] < got[1]:
+            r.alert = True
+            r.active = True
+            r.label(text="%d/%d" % got)
+            row.prop(item, "bucket_builder_pack_essential", text="", icon='SOLO_ON' if item.bucket_builder_pack_essential
+                     else 'SOLO_OFF', emboss=False)
+            return
         r.label(text={'COPIES': "%d" % n, 'AT_LEAST': "\u2265 %d" % item.bucket_builder_pack_min,
                       'FILL': "Fill"}[count])
         row.prop(item, "bucket_builder_pack_essential", text="", icon='SOLO_ON' if item.bucket_builder_pack_essential
                  else 'SOLO_OFF', emboss=False)
+
+
+def _last_counts(context):
+    """{mesh pointer: (packed, to pack)} of the last pack, while its result is the one shown."""
+    res = packing.LAST_RESULT
+    st = props.settings(context.scene)
+    if res and res.get('scene') == context.scene.name and st.pack_last.startswith(res.get('msg', '\0')):
+        return res.get('per_mesh', {})
+    return {}
 
 
 def _selected_names(context):
@@ -905,6 +922,14 @@ class BUCKETBUILDER_PT_pack_run(_PackChild, Panel):
             row.operator("bucketbuilder.pack_stop", text="Stop and Keep Best", icon='CANCEL')
             return
         n = sum(n for n, _name in _PACK_COUNT.values())
+        est = packing.estimate(context)
+        if est is not None:
+            sub = layout.column()
+            sub.active = False
+            h, nb = est
+            st = props.settings(context.scene)
+            sub.label(text="Needs at least %.0f mm%s at %.0f %% density" % (
+                h, "" if nb <= 1 else ", %d buckets" % nb, st.pack_max_density), icon='MOD_LENGTH')
         # three actions (the owner's choice, 2026-11-19): from scratch, keep trying, fix issues
         row = layout.row()
         row.scale_y = 1.6
@@ -929,6 +954,9 @@ class BUCKETBUILDER_PT_pack_run(_PackChild, Panel):
         op.selected_only = bool(sel)
         op.improve = False
         op.fix = 'FIX'
+        row = layout.row(align=True)
+        row.operator("bucketbuilder.pack_lock_packed", text="Lock Packed Parts", icon='LOCKED')
+        row.operator("bucketbuilder.pack_lock_packed", text="Unlock All", icon='UNLOCKED').unlock = True
         _draw_results(layout, context)
 
 
@@ -945,7 +973,8 @@ def _draw_results(layout, context):
         col = _split(box)
         for name, value in (
                 ("Parts Packed", "%d of %d" % (res['placed'], res['total'])),
-                ("Buckets", "%d" % res['buckets']),
+                ("Buckets", "%d" % res['buckets'] if res['buckets'] < 2 else
+                 "%d (%s parts)" % (res['buckets'], " + ".join("%d" % c for c in res.get('per_bucket', ())))),
                 ("Build Height", "%.1f mm" % res['height'] + (" (first bucket)" if res['buckets'] > 1 else "")),
                 ("Density", "%.1f %%" % res['density']),
                 ("Time", "%.0f s" % res['seconds'] if res['seconds'] < 120 else "%.1f min" % (res['seconds'] / 60.0))):
