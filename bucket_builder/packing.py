@@ -1292,7 +1292,8 @@ class BUCKETBUILDER_OT_pack_lock_packed(bpy.types.Operator):
         for o in move:
             mw = np.array(o.matrix_world, dtype=np.float64)
             P = np.array([mw @ np.array([*c, 1.0]) for c in o.bound_box])[:, :3] * k
-            if np.all(P.min(0) >= np.asarray(vlo) - 1e-6) and np.all(P.max(0) <= np.asarray(vhi) + 1e-6):
+            c = P.mean(0)                       # (a turned part's box corners can poke out: its middle counts)
+            if np.all(c > np.asarray(vlo)) and np.all(c < np.asarray(vhi)):
                 o.bucket_builder_pack_lock = True
                 n += 1
         self.report({'INFO'}, "Locked %d packed parts: the next pack places only the others" % n)

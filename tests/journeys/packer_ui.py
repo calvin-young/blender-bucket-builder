@@ -50,6 +50,45 @@ def step_tab():
 
 def step_before():
     shot('before')
+    with override():
+        est = bb.packing.estimate(bpy.context)
+    log('estimate:', est)
+    check(est is not None and est[0] > 0 and est[1] == 1, 'an estimate before packing', est)
+    return 0.5
+
+
+def step_presets():
+    """Starter presets are in the menu; save one, change a setting, load it back; open the popover."""
+    folder = bpy.utils.user_resource('SCRIPTS', path="presets/bucket_builder/packing")
+    names = sorted(os.listdir(folder)) if os.path.isdir(folder) else []
+    check({'Fewest_Buckets.py', 'Print_Quality_First.py', 'Quick_Check.py'} <= set(names), 'starter presets', names)
+    st = scene().bucket_builder
+    st.clearance_mm = 3.5
+    with override():
+        r = bpy.ops.bucketbuilder.pack_preset_add(name="Journey Test")
+    check(r == {'FINISHED'}, 'preset saved', r)
+    path = os.path.join(folder, 'Journey_Test.py')
+    check(os.path.exists(path), 'preset file written', path)
+    st.clearance_mm = 7.0
+    with override():
+        bpy.ops.script.execute_preset(filepath=path, menu_idname="BUCKETBUILDER_PT_pack_presets")
+    check(abs(st.clearance_mm - 3.5) < 1e-6, 'preset loaded back', st.clearance_mm)
+    with override():
+        bpy.ops.script.execute_preset(filepath=os.path.join(folder, 'Quick_Check.py'),
+                                      menu_idname="BUCKETBUILDER_PT_pack_presets")
+    check(st.pack_effort == 'QUICK', 'Quick Check preset applied', st.pack_effort)
+    st.clearance_mm = 5.0
+    for r in area().regions:
+        if r.type == 'UI':
+            with bpy.context.temp_override(window=bpy.context.window_manager.windows[0], area=area(), region=r):
+                bpy.ops.wm.call_panel(name="BUCKETBUILDER_PT_pack_presets", keep_open=True)
+    return 1.0
+
+
+def step_presets_shot():
+    shot('presets')
+    from journey import key
+    key('ESC')
     return 0.5
 
 
@@ -88,12 +127,24 @@ def step_scroll():
     return 1.0
 
 
+def step_lock():
+    with override():
+        bpy.ops.bucketbuilder.pack_lock_packed()
+    n = sum(o.bucket_builder_pack_lock for o in scene().objects if o.type == 'MESH')
+    check(n == 10, 'Lock Packed Parts locks the 10 packed parts', n)
+    with override():
+        bpy.ops.bucketbuilder.pack_lock_packed(unlock=True)
+    return 0.5
+
+
 def step_after():
     shot('after')
+    pm = bb.packing.LAST_RESULT.get('per_mesh', {})
+    check(sorted(pm.values()) == [(4, 4), (6, 6)], 'packed n of m per part', pm)
     res = getattr(bb.packing, 'LAST_RESULT', None)
     if res is not None:
         check(res.get('placed') == 10 and res.get('total') == 10, 'results summary counts the parts', res)
     return 0.5
 
 
-run([step_setup, step_tab, step_before, step_pack, step_running, step_wait, step_scroll, step_after])
+run([step_setup, step_tab, step_before, step_presets, step_presets_shot, step_pack, step_running, step_wait, step_lock, step_scroll, step_after])

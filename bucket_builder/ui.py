@@ -927,9 +927,9 @@ class BUCKETBUILDER_PT_pack_run(_PackChild, Panel):
             sub = layout.column()
             sub.active = False
             h, nb = est
-            st = props.settings(context.scene)
-            sub.label(text="Needs at least %.0f mm%s at %.0f %% density" % (
-                h, "" if nb <= 1 else ", %d buckets" % nb, st.pack_max_density), icon='MOD_LENGTH')
+            # (a lower bound from the parts' volume at Max Density; the tooltip-less label says so briefly)
+            sub.label(text=("At least %.0f mm tall" % h) if nb <= 1 else ("At least %d buckets" % nb),
+                      icon='MOD_LENGTH')
         # three actions (the owner's choice, 2026-11-19): from scratch, keep trying, fix issues
         row = layout.row()
         row.scale_y = 1.6
@@ -955,7 +955,7 @@ class BUCKETBUILDER_PT_pack_run(_PackChild, Panel):
         op.improve = False
         op.fix = 'FIX'
         row = layout.row(align=True)
-        row.operator("bucketbuilder.pack_lock_packed", text="Lock Packed Parts", icon='LOCKED')
+        row.operator("bucketbuilder.pack_lock_packed", text="Lock Packed", icon='LOCKED')
         row.operator("bucketbuilder.pack_lock_packed", text="Unlock All", icon='UNLOCKED').unlock = True
         _draw_results(layout, context)
 
