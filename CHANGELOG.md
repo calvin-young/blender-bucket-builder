@@ -3,11 +3,13 @@
 Versions are tagged `vX.Y.Z` on GitHub, each with a pre-release and its zip. Notes on versions
 before 1.6.4 are in `AGENTS.md` ("Working notes: state") and the GitHub releases.
 
-## 1.15.0 (2026-12-12)
+## Unreleased
 
 * **Getting started** guide for Magics / Netfabb users new to Blender (docs/GETTING_STARTED.md, linked
   from the README). The status line says "N Parts Waiting Beside the Bucket" (was "Staged Outside"), and no
   longer speaks of "the others" when every part waits beside it (#65).
+
+## 1.15.0 (2026-12-12)
 
 * **Part tools in Manual Packing** (from a colleague's smoke test): **Lay Out Beside Bucket** puts parts on a
   grid beside the bucket, biggest first, and **Lay Out Imported Parts** does it after every import (#73);
