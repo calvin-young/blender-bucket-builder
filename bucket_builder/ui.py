@@ -132,34 +132,34 @@ class BUCKETBUILDER_PT_main(_Base, Panel):
 
 
 def _mm(pr):
-    """A distance for the list: "[3.0 mm]", with two decimals under a millimeter."""
+    """A distance for the list: "3.0 mm", with two decimals under a millimeter ("~": not measured exactly)."""
     d = pr['dist_mm']
-    return f"[{'~' if pr['approx'] else ''}{d:.1f} mm]" if d >= 0.995 else \
-        f"[{'~' if pr['approx'] else ''}{d:.2f} mm]"
+    return f"{'~' if pr['approx'] else ''}{d:.1f} mm" if d >= 0.995 else \
+        f"{'~' if pr['approx'] else ''}{d:.2f} mm"
 
 
 def problem_text(pr):
     """One problem as a line of the list.  A distance comes first, so that
     down the list one sees at a glance how many there are and how bad."""
     if pr['kind'] == 'CLEAR':
-        return f"{_mm(pr)}  {pr['a']}  |  {pr['b']}"
+        return f"{_mm(pr)}  {pr['a']} and {pr['b']}"
     if pr['kind'] == 'COLLIDE':
         if pr['inside'] == 1:
-            return f"{pr['a']}  inside  {pr['b']}"
+            return f"{pr['a']} inside {pr['b']}"
         if pr['inside'] == 2:
-            return f"{pr['b']}  inside  {pr['a']}"
-        return f"{pr['a']}  x  {pr['b']}"
+            return f"{pr['b']} inside {pr['a']}"
+        return f"{pr['a']} hits {pr['b']}"
     if pr['kind'] == 'WALL':
-        return f"{_mm(pr)}  {pr['a']}  |  wall"
+        return f"{_mm(pr)}  {pr['a']} to a wall"
     if pr['kind'] == 'PQ':
-        return f"{pr['a']}  |  {pr['b']}  {pr['pq']}" if pr['b'] else f"{pr['a']}   {pr['pq']}"
+        return f"{pr['a']} and {pr['b']}: {pr['pq']}" if pr['b'] else f"{pr['a']}: {pr['pq']}"
     if pr['kind'] == 'MESH':
-        return f"{pr['a']}   {pr['mesh']}"
+        return f"{pr['a']}: {pr['mesh']}"
     if pr['kind'] == 'PARTIAL':
         if pr.get('touch'):
-            return f"{pr['a']}   touching {pr['touch']}"
-        return f"{pr['a']}   partly outside"
-    return f"{pr['a']}   outside"
+            return f"{pr['a']} touching {pr['touch']}"
+        return f"{pr['a']} partly outside"
+    return f"{pr['a']} outside"
 
 
 _PACK_COUNT = {}        # mesh pointer -> (copies to pack, a name to show), filled by filter_items

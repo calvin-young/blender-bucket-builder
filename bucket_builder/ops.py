@@ -611,7 +611,7 @@ class BUCKETBUILDER_OT_export_3mf(Operator, ExportHelper):
     def execute(self, context):
         from . import export
         if export.threemf_api() is None:
-            self.report({'ERROR'}, "Export needs the 3MF add-on: install it from the Export panel")
+            self.report({'ERROR'}, "Export needs the 3MF add-on: install it in Edit > Preferences > Get Extensions")
             return {'CANCELLED'}
         for line in export.problems(context):
             self.report({'WARNING'}, line)               # (a warning, not a refusal: the file is still written)
@@ -1195,7 +1195,7 @@ class BUCKETBUILDER_OT_move_inside(Operator):
             if any(d):
                 obj.matrix_world = Matrix.Translation(d) @ obj.matrix_world
                 n += 1
-        self.report({'INFO'}, f"{n} part{'s' if n != 1 else ''} nudged 0.002 mm off the wall")
+        self.report({'INFO'}, f"Moved {n} part{'s' if n != 1 else ''} off the wall they touched")
         return {'FINISHED'}
 
 

@@ -361,9 +361,9 @@ def main():
     # clearance warnings: the closest pair first, the distance at the front
     gaps = [pr for pr in problems if pr['kind'] == 'CLEAR']
     assert len(gaps) >= 2 and [pr['dist_mm'] for pr in gaps] == sorted(pr['dist_mm'] for pr in gaps)
-    assert ui.problem_text(gaps[0]).startswith('[') and ' mm]  ' in ui.problem_text(gaps[0]), ui.problem_text(gaps[0])
-    assert ui._mm({'dist_mm': 3.0, 'approx': False}) == '[3.0 mm]' and \
-        ui._mm({'dist_mm': 0.4, 'approx': True}) == '[~0.40 mm]'
+    assert ' mm  ' in ui.problem_text(gaps[0]) and ' and ' in ui.problem_text(gaps[0]), ui.problem_text(gaps[0])
+    assert ui._mm({'dist_mm': 3.0, 'approx': False}) == '3.0 mm' and \
+        ui._mm({'dist_mm': 0.4, 'approx': True}) == '~0.40 mm'
     # a click on a row goes to its problem, and the row is then the one that is lit
     wm = bpy.context.window_manager
     wm.bucket_builder_row = 2

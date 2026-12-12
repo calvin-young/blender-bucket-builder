@@ -819,7 +819,7 @@ class BUCKETBUILDER_OT_pack_timing(Operator):
             return {'CANCELLED'}
         exe = python_exe()
         if exe is None:
-            self.report({'ERROR'}, "Blender's own Python was not found")
+            self.report({'ERROR'}, "Packing needs the Python that comes with Blender, which was not found: try reinstalling Blender")
             return {'CANCELLED'}
         addon = os.path.dirname(os.path.abspath(__file__))
         self._out = tempfile.NamedTemporaryFile(prefix='bucket_builder_speed_', suffix='.txt', delete=False)
