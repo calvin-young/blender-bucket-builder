@@ -875,7 +875,7 @@ class BUCKETBUILDER_PT_pack_strategy(_PackChild, Panel):
         col = _split(self.layout)
         col.prop(st, "pack_preset")
         col.prop(st, "pack_quality", slider=True)
-        col.prop(st, "pack_max_density", text="Max Density (%)")
+        col.prop(st, "pack_max_density", text="Max Density")
         col.separator()
         col.prop(st, "pack_effort")
         if st.pack_effort == 'STANDARD':

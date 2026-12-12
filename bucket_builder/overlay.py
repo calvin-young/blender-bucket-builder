@@ -1492,7 +1492,10 @@ def summary(status, local=None):
                     rows.append((parts + ", no collisions", ''))
                 if volume:
                     if n_staged:
-                        rows.append(("the others inside the build volume", ''))
+                        others = n - n_staged
+                        # (#65: no "others" when every part waits beside the bucket)
+                        rows.append((("the other %s inside the bucket" % _count(others, "part")) if others > 0
+                                     else "none inside the bucket yet", ''))
                     else:
                         rows.append(("all inside the build volume" if pairs else parts + ", all inside", ''))
     if status.get('split') and rows:
@@ -1541,7 +1544,7 @@ def summary(status, local=None):
                 rows.insert(0 if not (nc or nout) else len(rows),
                             (_count(staged - nf, "other part") + " staged outside", ''))
         else:
-            line = (_count(staged, "Part") + " Staged Outside the Bucket", 'staged')
+            line = (_count(staged, "Part") + " Waiting Beside the Bucket", 'staged')
         rows.insert(0 if not (nc or nout) else len(rows), line)
     if nc or nout:
         state = 'FAIL'
