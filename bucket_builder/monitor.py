@@ -1372,7 +1372,10 @@ class Monitor:
                 from . import icons
                 icons.set_profile(self.report.pixels)   # (the selected parts' layers, marked)
                 changed = True
-            if self.report.restyle(st):                 # (the interface scale or the density limit changed)
+            from . import figure
+            if figure.resizing():
+                pass                                    # (the sidebar is being resized: figure.restyle_soon)
+            elif self.report.restyle(st):               # (the interface scale or the density limit changed)
                 from . import icons
                 icons.set_profile(self.report.pixels)
                 changed = True

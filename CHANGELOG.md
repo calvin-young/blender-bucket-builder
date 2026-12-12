@@ -5,6 +5,8 @@ before 1.6.4 are in `AGENTS.md` ("Working notes: state") and the GitHub releases
 
 ## Unreleased
 
+* **Resizing the sidebar is smooth again:** the Layer Density picture is made again only once the
+  resizing stops, at widths in steps of 16 pixels (each picture took 20 - 60 ms plus copying it in).
 * **Settings moved to the add-on's preferences** (Edit > Preferences > Add-ons > Bucket Builder): Display
   (now one setting for every file; a file's own choices are taken over the first time one is opened),
   Units (still the open file's own) and Performance. The sidebar has no Settings panel any more.

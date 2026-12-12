@@ -46,6 +46,8 @@ def font_px():
 PREVIEW_PAD = 4     # Blender draws a preview icon this many pixels inside its button, on every side
 
 
+RESIZE_STEP = 16    # the sidebar's picture width snaps to this many pixels
+RESTYLE_WAIT = 0.25  # seconds after the last resize step before the picture is made again
 SIDEBAR_SPARE = 54  # interface pixels of the sidebar outside a box's inside (tabs, margins)
 _room = {}          # icon name -> pixels the panel last had for it (a narrow sidebar has less)
 
@@ -60,7 +62,12 @@ def sizes():
         n = int(round(scale * 20 * ui)) - 2 * PREVIEW_PAD
         room = _room.get(name)
         # the sidebar's picture fills the panel's width (owner, 2026-12-04); the larger view keeps its size
-        out[name] = (max(96, room) if name == 'profile' else max(96, min(n, room))) if room else n
+        if room and name == 'profile':
+            # whole steps of RESIZE_STEP pixels, so dragging the sidebar's edge doesn't make a new
+            # picture for every pixel (the owner, 2026-12-11: resizing felt sluggish)
+            out[name] = max(96, int(room) // RESIZE_STEP * RESIZE_STEP)
+        else:
+            out[name] = max(96, min(n, room)) if room else n
     return out
 
 
@@ -161,7 +168,12 @@ def render(res, picked, st):
 
 
 def _restyle_now():
-    """Draw the Layer Density pictures again at the size the panels have now (from a timer)."""
+    """Draw the Layer Density pictures again at the size the panels have now (from a timer), once
+    the sidebar has stopped changing size for RESTYLE_WAIT."""
+    import time
+    left = RESTYLE_WAIT - (time.monotonic() - _asked.get('t', 0.0))
+    if left > 0.01:
+        return left
     try:
         import bpy
         from . import icons, monitor, props
@@ -178,12 +190,19 @@ def _restyle_now():
 _asked = {}
 
 
+def resizing():
+    """Whether the sidebar changed size less than RESTYLE_WAIT ago."""
+    import time
+    return time.monotonic() - _asked.get('t', -1e9) < RESTYLE_WAIT
+
+
 def restyle_soon():
-    """Ask for new pictures once per size (a size the report can't reach must not loop)."""
+    """Ask for new pictures at the panel's new size: once per size, after the resizing stops."""
+    import time
     import bpy
     want = tuple(sorted(sizes().items()))
-    if _asked.get('last') == want:
-        return
-    _asked['last'] = want
+    if _asked.get('last') != want:
+        _asked['last'] = want
+        _asked['t'] = time.monotonic()
     if not bpy.app.timers.is_registered(_restyle_now):
-        bpy.app.timers.register(_restyle_now, first_interval=0.0)
+        bpy.app.timers.register(_restyle_now, first_interval=RESTYLE_WAIT)
