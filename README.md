@@ -3,6 +3,9 @@
 A Blender add-on for preparing dense 3D-print builds ("buckets"), aimed at HP Multi Jet Fusion. It
 checks a build live while you arrange it, reports on it, and can pack it for you.
 
+**New here, coming from Magics or Netfabb?** Start with [Getting started](docs/GETTING_STARTED.md): install and
+your first bucket in five steps.
+
 ![A part being dragged: the collision hatching follows it](docs/images/dragging.png)
 
 ## Features
