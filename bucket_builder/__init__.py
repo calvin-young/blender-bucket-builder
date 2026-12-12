@@ -18,12 +18,12 @@ if "bpy" in locals():
     for _name in ("core.tritri", "core.arena", "core.bvh", "core.narrow", "core.world", "core",
                   "pack.meshio", "pack.metrics", "pack.plot", "pack.voxel", "pack.problem",
                   "pack.bucket", "pack.greedy", "props", "buckets", "icons", "report", "monitor", "overlay", "ops",
-                  "arrange", "pack.match", "swap", "packing", "ui"):
+                  "arrange", "pack.match", "swap", "packing", "parttools", "ui"):
         importlib.reload(importlib.import_module("." + _name, __package__))
 
 import bpy
 
-from . import arrange, buckets, compare, export, icons, labels, monitor, ops, overlay, packing, props, repair, swap, ui  # noqa: F401  (export, repair: in tests)
+from . import arrange, buckets, compare, export, icons, labels, monitor, ops, overlay, packing, parttools, props, repair, swap, ui  # noqa: F401  (export, repair: in tests)
 
 
 def _seed_later():
@@ -44,6 +44,7 @@ def register():
     packing.register()
     compare.register()
     arrange.register()
+    parttools.register()
     swap.register()
     labels.register()
     ui.register()
@@ -63,6 +64,7 @@ def unregister():
     ui.unregister()
     labels.unregister()
     swap.unregister()
+    parttools.unregister()
     arrange.unregister()
     compare.unregister()
     packing.unregister()

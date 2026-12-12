@@ -15,7 +15,7 @@ from bpy.types import Operator, Panel, UIList
 from bl_operators.presets import AddPresetBase
 from bl_ui.utils import PresetPanel
 
-from . import figure, icons, monitor, ops, overlay, packing, props, report
+from . import figure, icons, monitor, ops, overlay, packing, parttools, props, report
 from .pack import multi, plot
 
 LIST_ROWS = 10
@@ -1164,6 +1164,8 @@ def draw_performance(layout, context, p):
         col = layout.column()
         col.prop(p, "budget_ms")
         col.prop(p, "max_tris_millions")
+        col.prop(p, "warn_part_tris_m")
+        col.prop(p, "warn_scene_tris_m")
         col.prop(p, "memory_gb")
         total = props.installed_memory()
         if p.memory_gb <= 0.0:
@@ -1218,6 +1220,7 @@ class BUCKETBUILDER_PT_arrange(_Base, Panel):
         col.operator_context = 'INVOKE_DEFAULT'
         col.operator("bucketbuilder.replace_part", text="Replace Part...", icon='FILE_REFRESH')
         layout.prop(st, "snap_to_volume", icon='SNAP_ON' if st.snap_to_volume else 'SNAP_OFF')
+        parttools.draw(layout, context)
 
 
 class BUCKETBUILDER_PT_labels(_Base, Panel):
@@ -1297,6 +1300,9 @@ def draw_visibility(self, context):
 def draw_object_menu(self, context):
     layout = self.layout
     layout.separator()
+    # (Blender's own H / Shift+H / Alt+H, where Netfabb users look for them: #76)
+    layout.operator("object.hide_view_set", text="Hide Unselected", icon='HIDE_ON').unselected = True
+    layout.operator("object.hide_view_clear", text="Show All", icon='HIDE_OFF').select = False
     op = layout.operator("bucketbuilder.ignore", text="Ignore in Bucket Builder", icon='HIDE_ON')
     op.ignore = True
     op = layout.operator("bucketbuilder.ignore", text="Include in Bucket Builder", icon='HIDE_OFF')

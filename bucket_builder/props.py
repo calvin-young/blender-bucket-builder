@@ -692,6 +692,10 @@ class BucketBuilderSettings(PropertyGroup):
         name="Size", description="Build volume in millimeters",
         size=3, subtype='XYZ', min=1.0, soft_max=1000.0, precision=1, step=100,
         default=DEFAULT_PROFILES[0][1], update=_poke_volume)
+    grid_new_parts: BoolProperty(
+        name="Lay Out Imported Parts", default=False,
+        description="After an import, put the new parts on a grid beside the bucket, so each can be seen "
+                    "and picked before packing (#73)")
     snap_to_volume: BoolProperty(
         name="Snap to Build Volume",
         description="While this is on, parts snap to the edges and corners of the build volume "
@@ -961,6 +965,12 @@ class BucketBuilderPreferences(AddonPreferences):
         name="Background Time", description="Milliseconds per update spent on background "
         "analysis (first scan of a scene, exact refinement). Live edits are always processed",
         default=12.0, min=2.0, max=100.0)
+    warn_part_tris_m: FloatProperty(
+        name="Warn Above (Part)", description="Manual Packing warns about parts with more triangles than this, "
+        "in millions: they slow packing and checking, and print no better (#74)", default=1.0, min=0.01, soft_max=50.0)
+    warn_scene_tris_m: FloatProperty(
+        name="Warn Above (Build)", description="Manual Packing warns when all the parts together have more "
+        "triangles than this, in millions", default=10.0, min=0.1, soft_max=500.0)
     max_tris_millions: FloatProperty(
         name="Largest Part", description="Parts with more triangles than this (in millions) "
         "are skipped and listed as not checked",
