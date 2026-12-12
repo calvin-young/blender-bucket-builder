@@ -3,7 +3,7 @@
 Versions are tagged `vX.Y.Z` on GitHub, each with a pre-release and its zip. Notes on versions
 before 1.6.4 are in `AGENTS.md` ("Working notes: state") and the GitHub releases.
 
-## Unreleased
+## 1.13.0 (2026-12-12)
 
 * **Autopacking, reorganized for people used to other packers** (docs/PACKER_UI_REVIEW.md): sub-panels in
   the order of the work, Parts, Spacing (mm), Rotation, Strategy, After Packing, then Pack and a **Last
