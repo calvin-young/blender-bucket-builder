@@ -1944,6 +1944,7 @@ def migrate_scenes():
     try:
         for scene in bpy.data.scenes:
             props.migrate_settings(scene)
+            props.migrate_display(scene)
             if props.migrate_scene(scene):
                 on_enabled_changed(scene)
     except Exception:           # (data that cannot be written right now: the timer tries again)

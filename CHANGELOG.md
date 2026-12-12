@@ -3,6 +3,16 @@
 Versions are tagged `vX.Y.Z` on GitHub, each with a pre-release and its zip. Notes on versions
 before 1.6.4 are in `AGENTS.md` ("Working notes: state") and the GitHub releases.
 
+## Unreleased
+
+* **Settings moved to the add-on's preferences** (Edit > Preferences > Add-ons > Bucket Builder): Display
+  (now one setting for every file; a file's own choices are taken over the first time one is opened),
+  Units (still the open file's own) and Performance. The sidebar has no Settings panel any more.
+* **Build Report:** the numbers are in *Packing Statistics*, closed by default (those that warn stay in
+  view); the Layer Density legend is a section of its own; "Mean Density" is "3D Density".
+* **Export Print File is hidden** until the interface overhaul brings it back.
+* **Dense layers** get a very thin, faint outline again.
+* **Bucket names** in the viewport show the printer on a second line.
 ## 1.11.0 (2026-12-11)
 
 * **Part Quality at 100 % now turns parts to avoid defects** (the owner saw nothing tilt): a 50 x 50 mm face

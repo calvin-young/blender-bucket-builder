@@ -243,7 +243,7 @@ def main():
         assert ('prop', name) in LOG, f'{name} is missing from the sidebar'
     for name in ('collision_mm', 'show_labels', 'enabled'):
         assert ('prop', name) not in LOG, name
-    for idname in ('bucketbuilder.status', 'bucketbuilder.export_3mf', 'bucketbuilder.frame_volume'):
+    for idname in ('bucketbuilder.status', 'bucketbuilder.frame_volume'):     # (Export is off until the UI Overhaul)
         assert ('operator', idname) in LOG, idname
     assert ('prop_enum', 'color_type=SINGLE') in LOG and ('prop_enum', 'color_type=RANDOM') in LOG, \
         'the two color buttons are missing'
@@ -255,8 +255,9 @@ def main():
         assert ('panel', idname) in LOG, idname
     # the panels are separate ones now, each with its own header
     tops = [c.bl_label for c in ui.CLASSES if issubclass(c, bpy.types.Panel) and not getattr(c, 'bl_parent_id', '')]
-    assert tops == ['Bucket Builder', 'Build Volume', 'Collision Detection', 'Part Quality', 'Manual Packing', 'Labels', 'Build Report', 'Autopacking', 'Settings',
-                    'Export'], tops
+    # (Settings moved to the add-on's preferences, Export is off until the UI Overhaul: 2026-12-11)
+    assert tops == ['Bucket Builder', 'Build Volume', 'Collision Detection', 'Part Quality', 'Manual Packing', 'Labels',
+                    'Build Report', 'Autopacking'], tops
     try:                                                # (without the 3MF add-on Export writes nothing)
         r = bpy.ops.bucketbuilder.export_3mf()
     except RuntimeError:

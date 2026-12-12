@@ -699,47 +699,6 @@ class BucketBuilderSettings(PropertyGroup):
         description="The printer's layer thickness in millimeters (HP MJF: 0.08), for the layer "
                     "numbers of the Layer Density plot")
 
-    show_overlay: BoolProperty(
-        name="Problem Overlay", description="Draw collision, clearance and out-of-volume regions",
-        default=True, update=_poke_redraw)
-    show_tint: BoolProperty(
-        name="Tint Colliding Parts",
-        description="Shade every part that collides with another one, so the parts at fault "
-                    "stand out in a crowded build",
-        default=True, update=_poke_redraw)
-    show_curves: BoolProperty(
-        name="Intersection Outlines",
-        description="Draw the curve along which two colliding parts cut through each other",
-        default=False, update=_poke_redraw)
-    show_gap_lines: BoolProperty(
-        name="Closest-Distance Lines",
-        description="Draw a line between the two closest points of parts that are too close",
-        default=True, update=_poke_redraw)
-    show_markers_collision: BoolProperty(
-        name="Collision Markers",
-        description="Mark every collision, and every part outside the build volume, with a ring",
-        default=False, update=_poke_redraw)
-    show_markers_clearance: BoolProperty(
-        name="Clearance Markers",
-        description="Mark every clearance and wall-gap warning with a ring",
-        default=True, update=_poke_redraw)
-    show_labels_clearance: BoolProperty(
-        name="Clearance Distance Labels",
-        description="Write the distance next to every clearance and wall-gap warning",
-        default=True, update=_poke_redraw)
-    local_view_mode: EnumProperty(
-        name="In Local View",
-        description="What a viewport shows while it is in local view (isolating a problem "
-                    "puts its parts in local view)",
-        items=(('SHOWN', "Parts in View",
-                "The problems of the parts in the view. A part outside the view that one of "
-                "them runs into appears as a ghost, so nothing new goes unnoticed"),
-               ('ALL', "Whole Build",
-                "Every problem of the build, also those among parts that are not in the view")),
-        default='SHOWN', update=_poke_redraw)
-    show_hud: BoolProperty(
-        name="Status Badge", description="Show the large pass / fail badge in the viewport",
-        default=True, update=_poke_redraw)
     show_stairs: BoolProperty(
         name="Stair-Stepping Lines",
         description="Draw the printer's layer lines on the parts where they will show as steps: only where "
@@ -860,6 +819,7 @@ class BucketBuilderPreferences(AddonPreferences):
         name="Packer Tab", description="The sidebar tab of Autopacking and Manual Packing",
         default="Bucket Packer", update=_relocate)
 
+    display_migrated: BoolProperty(default=False)
     profiles: CollectionProperty(type=BucketBuilderProfile)
     profiles_seeded: BoolProperty(default=False)
     profiles_version: IntProperty(default=0)
@@ -868,6 +828,50 @@ class BucketBuilderPreferences(AddonPreferences):
     # and the overlay draws exactly these values.  (As plain 'COLOR' Blender
     # took them for scene colors and showed them paler here than in the
     # viewport.)
+    # what the viewport shows: preferences since 1.12 (the owner, 2026-12-11); the scene names stay
+    # as aliases (DISPLAY_SETTINGS)
+    show_overlay: BoolProperty(
+        name="Problem Overlay", description="Draw collision, clearance and out-of-volume regions",
+        default=True, update=_poke_redraw)
+    show_tint: BoolProperty(
+        name="Tint Colliding Parts",
+        description="Shade every part that collides with another one, so the parts at fault "
+                    "stand out in a crowded build",
+        default=True, update=_poke_redraw)
+    show_curves: BoolProperty(
+        name="Intersection Outlines",
+        description="Draw the curve along which two colliding parts cut through each other",
+        default=False, update=_poke_redraw)
+    show_gap_lines: BoolProperty(
+        name="Closest-Distance Lines",
+        description="Draw a line between the two closest points of parts that are too close",
+        default=True, update=_poke_redraw)
+    show_markers_collision: BoolProperty(
+        name="Collision Markers",
+        description="Mark every collision, and every part outside the build volume, with a ring",
+        default=False, update=_poke_redraw)
+    show_markers_clearance: BoolProperty(
+        name="Clearance Markers",
+        description="Mark every clearance and wall-gap warning with a ring",
+        default=True, update=_poke_redraw)
+    show_labels_clearance: BoolProperty(
+        name="Clearance Distance Labels",
+        description="Write the distance next to every clearance and wall-gap warning",
+        default=True, update=_poke_redraw)
+    local_view_mode: EnumProperty(
+        name="In Local View",
+        description="What a viewport shows while it is in local view (isolating a problem "
+                    "puts its parts in local view)",
+        items=(('SHOWN', "Parts in View",
+                "The problems of the parts in the view. A part outside the view that one of "
+                "them runs into appears as a ghost, so nothing new goes unnoticed"),
+               ('ALL', "Whole Build",
+                "Every problem of the build, also those among parts that are not in the view")),
+        default='SHOWN', update=_poke_redraw)
+    show_hud: BoolProperty(
+        name="Status Badge", description="Show the large pass / fail badge in the viewport",
+        default=True, update=_poke_redraw)
+
     color_collision: FloatVectorProperty(
         name="Collision", subtype='COLOR_GAMMA', size=4, min=0.0, max=1.0,
         default=(1.0, 0.08, 0.05, 1.0), update=_poke_redraw)
@@ -957,48 +961,27 @@ class BucketBuilderPreferences(AddonPreferences):
         default=0.0, min=0.0, soft_max=64.0, step=100, precision=1, update=_poke_prefs)
 
     def draw(self, context):
+        # Everything that was Settings in the sidebar, laid out in sections (the owner, 2026-12-11)
+        from . import ui
         layout = self.layout
         layout.use_property_split = True
+        layout.use_property_decorate = False
         col = layout.column()
         col.prop(self, "panel_location")
         sub = col.column()
         sub.active = self.panel_location == 'SIDEBAR'
         sub.prop(self, "sidebar_tab")
         sub.prop(self, "packer_tab")
-        col = layout.column(heading="Colors")
-        col.prop(self, "color_collision")
-        col.prop(self, "color_clearance")
-        col.prop(self, "color_outside")
-        col.prop(self, "color_quality")
-        col.prop(self, "color_stairs")
-        col.prop(self, "color_volume")
-        col = layout.column()
-        col.prop(self, "tint_strength")
-        col.prop(self, "tint_budget")
-        col.prop(self, "volume_fill")
-        col.prop(self, "hatch_pixels")
-        col.prop(self, "use_xray")
-        sub = col.column()
-        sub.active = self.use_xray
-        sub.prop(self, "xray")
-        col.prop(self, "badge_scale")
-        from .pack import native
-        row = layout.row()
-        row.label(text="Compiled packing code: " + native.status,
-                  icon='CHECKMARK' if native.lib is not None else 'ERROR')
-        col = layout.column()
-        col.prop(self, "budget_ms")
-        col.prop(self, "max_tris_millions")
-        col.prop(self, "memory_gb")
-        total = installed_memory()
-        auto = automatic_memory_limit() / GIB
-        if self.memory_gb <= 0.0:
-            note = f"Automatic: {auto:.1f} GB"
-            if total is not None:
-                note += f" of the {total / GIB:.0f} GB installed"
-            col.label(text=note)
+        for idname, title, closed, fn in (("bucketbuilder_prefs_display", "Display", False, ui.draw_display),
+                                          ("bucketbuilder_prefs_units", "Units", True, ui.draw_units),
+                                          ("bucketbuilder_prefs_performance", "Performance", True,
+                                           ui.draw_performance)):
+            header, body = layout.panel(idname, default_closed=closed)
+            header.label(text=title)
+            if body is not None:
+                fn(body, context, self)
         layout.separator()
-        layout.label(text="Printer profiles are edited in the Bucket tab of the 3D viewport sidebar.")
+        layout.label(text="Printer profiles are edited in the Build Volume panel of the 3D viewport sidebar.")
 
 
 def _same_size(a, b):
@@ -1049,7 +1032,60 @@ CLASSES = (BucketBuilderProfile, BucketBuilderIgnoredProblem, BucketBuilderBucke
            BucketBuilderRow, BucketBuilderPreferences)
 
 
+DISPLAY_SETTINGS = ('show_overlay', 'show_tint', 'show_curves', 'show_gap_lines', 'show_markers_collision',
+                    'show_markers_clearance', 'show_labels_clearance', 'local_view_mode', 'show_hud')
+
+
+def _display_alias(name):
+    """A scene setting that reads and writes the preference of the same name (scripts and old code
+    keep using st.<name>)."""
+    rna = BucketBuilderPreferences.__annotations__[name]
+    kind = rna.function
+    kw = dict(rna.keywords)
+    default = kw.get('default')
+
+    def get(self):
+        p = prefs()
+        v = getattr(p, name) if p is not None else default
+        if kind is EnumProperty:
+            return [i[0] for i in kw['items']].index(v)
+        return v
+
+    def set(self, value):
+        p = prefs()
+        if p is not None:
+            if kind is EnumProperty:
+                value = kw['items'][value][0]
+            setattr(p, name, value)
+
+    out = {k: v for k, v in kw.items() if k in ('name', 'description', 'items')}
+    return kind(get=get, set=set, **out)
+
+
+def migrate_display(scene):
+    """Display settings saved in a scene by 1.11 and before: those set there go to the preferences,
+    once (the first such file opened), then the scene's copies are dropped."""
+    st, p = settings(scene), prefs()
+    if st is None or p is None:
+        return False
+    found = {n: st[n] for n in DISPLAY_SETTINGS if n in st}
+    if not found:
+        return False
+    if not p.display_migrated:
+        for n, v in found.items():
+            rna = BucketBuilderPreferences.__annotations__[n]
+            if rna.function is EnumProperty:
+                v = [i[0] for i in rna.keywords['items']][int(v)]
+            setattr(p, n, bool(v) if rna.function is BoolProperty else v)
+        p.display_migrated = True
+    for n in found:
+        del st[n]
+    return True
+
+
 def register():
+    for n in DISPLAY_SETTINGS:
+        BucketBuilderSettings.__annotations__[n] = _display_alias(n)
     for cls in CLASSES:
         bpy.utils.register_class(cls)
     bpy.types.Scene.bucket_builder = PointerProperty(type=BucketBuilderSettings)

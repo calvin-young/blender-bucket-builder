@@ -545,13 +545,20 @@ class BUCKETBUILDER_PT_report(_Base, Panel):
         if res is None:
             layout.label(text="Reading the build...", icon='TIME')
             return
+        # the numbers in "Packing Statistics", closed by default; the ones that warn stay in view
+        # (the owner, 2026-12-11)
+        rows = report.rows(res)
         col = layout.column(align=True)
-        draw_report_rows(col, report.rows(res), _panel_width(context))
+        draw_report_rows(col, [r for r in rows if r[2] == 'warn'], _panel_width(context))
         n_in = getattr(mon, 'hidden_inside', 0)
         if n_in:
             row = col.row()
             row.label(text="Hidden, Not Counted")
             row.label(text='%d' % n_in, icon='ERROR')
+        header, body = layout.panel("bucketbuilder_packing_stats", default_closed=True)
+        header.label(text="Packing Statistics")
+        if body is not None:
+            draw_report_rows(body.column(align=True), [r for r in rows if r[2] != 'warn'], _panel_width(context))
         if working:
             col.label(text="Updating...", icon='TIME')
         if res.warnings:
@@ -633,11 +640,18 @@ def draw_density_figure(layout, res, scale, st):
     width = region_width / ui - figure.SIDEBAR_SPARE
     if name == 'profile_big':
         width = 560
+    else:
+        # the legend in a section of its own (the owner, 2026-12-11)
+        header, body = layout.panel("bucketbuilder_density_legend", default_closed=False)
+        header.label(text="Legend")
+        if body is None:
+            return
+        layout = body
     # (the owner's wording, 2026-12-04)
     grid = layout.grid_flow(row_major=True, columns=max(1, min(2, int(width // 120))), even_columns=True,
                             even_rows=False, align=True)
     for icon, text in (('lg_sparse', "Sparse Layers"), ('lg_layer', "Nominal Layers"), ('lg_dense', "Dense Layers"),
-                       ('lg_pick', "Selected Layers"), ('lg_mean', "Mean Density")):
+                       ('lg_pick', "Selected Layers"), ('lg_mean', "3D Density")):
         _legend_item(grid, icon, text)
     grid = layout.grid_flow(row_major=True, columns=2 if width >= 380 else 1, even_columns=True,
                             even_rows=False, align=True)
@@ -789,14 +803,6 @@ class BUCKETBUILDER_PT_pack(_Base, Panel):
                       "background: Esc or Stop keeps the best so far, Ctrl+Z puts the parts back.", 'INFO')
 
 
-class BUCKETBUILDER_PT_options(_Base, Panel):
-    bl_label = "Settings"
-    bl_idname = "BUCKETBUILDER_PT_options"
-
-    def draw(self, context):
-        pass
-
-
 def _view3d(context):
     """This 3D view, or (drawn in the Properties editor) the largest one on the screen."""
     space = context.space_data
@@ -827,116 +833,114 @@ def _part_colors(context, layout):
         col.prop(shading, "single_color", text="")
 
 
-class BUCKETBUILDER_PT_display(_Base, Panel):
-    bl_label = "Display"
-    bl_idname = "BUCKETBUILDER_PT_display"
-    bl_parent_id = "BUCKETBUILDER_PT_options"
-    bl_options = {'DEFAULT_CLOSED'}
-
-    def draw(self, context):
-        # Laid out like Blender's own Viewport Overlays: what is shown (headings with
-        # check boxes), then how it looks, then the colors (the owner, 2026-11-30)
-        layout = self.layout
-        layout.use_property_split = True
-        layout.use_property_decorate = False
-        st = props.settings(context.scene)
-        p = props.prefs(context)
-        col = layout.column(heading="Viewport", align=True)
-        col.prop(st, "show_overlay", text="Problems")
-        col.prop(st, "show_hud", text="Status Badge")
-        body = layout.column()
-        body.active = st.show_overlay
-        col = body.column(heading="Collisions", align=True)
-        col.prop(st, "show_tint", text="Tint Parts")
-        col.prop(st, "show_curves", text="Outlines")
-        col.prop(st, "show_markers_collision", text="Markers")
-        col = body.column(heading="Clearance", align=True)
-        col.prop(st, "show_gap_lines", text="Closest Points")
-        col.prop(st, "show_markers_clearance", text="Markers")
-        col.prop(st, "show_labels_clearance", text="Distances")
-        body.prop(st, "local_view_mode", text="Local View")
-        if p is None:
-            return
-        header, sub = layout.panel("bucketbuilder_display_style", default_closed=False)
-        header.label(text="Style")
-        if sub is not None:
-            col = sub.column()
-            col.prop(p, "tint_strength", text="Tint")
-            col.prop(p, "hatch_pixels", text="Hatch Spacing")
-            row = col.row(align=True, heading="Hatch X-Ray")
-            row.prop(p, "use_xray", text="")
-            sub2 = row.row(align=True)
-            sub2.active = p.use_xray
-            sub2.prop(p, "xray", text="")
-            col.prop(p, "volume_fill")
-            col.prop(p, "wall_gap_line")
-            col.prop(p, "volume_outline_gap")
-            col.prop(p, "badge_scale")
-        header, sub = layout.panel("bucketbuilder_display_colors", default_closed=True)
-        header.label(text="Colors")
-        if sub is not None:
-            col = sub.column()
-            col.prop(p, "color_collision", text="Collision")
-            col.prop(p, "color_clearance", text="Clearance")
-            col.prop(p, "color_outside", text="Outside")
-            col.prop(p, "color_quality", text="Print Quality")
-            col.prop(p, "color_volume", text="Build Volume")
-            col.prop(p, "color_dense", text="Dense Layers")
-            _part_colors(context, sub)
+def draw_display(layout, context, p):
+    """Settings > Display, now in the add-on's preferences: what the viewport shows (preferences, for
+    every file), its style and colors. Laid out like Blender's own Viewport Overlays (2026-11-30)."""
+    layout.use_property_split = True
+    layout.use_property_decorate = False
+    if p is None:
+        return
+    col = layout.column(heading="Viewport", align=True)
+    col.prop(p, "show_overlay", text="Problems")
+    col.prop(p, "show_hud", text="Status Badge")
+    body = layout.column()
+    body.active = p.show_overlay
+    col = body.column(heading="Collisions", align=True)
+    col.prop(p, "show_tint", text="Tint Parts")
+    col.prop(p, "show_curves", text="Outlines")
+    col.prop(p, "show_markers_collision", text="Markers")
+    col = body.column(heading="Clearance", align=True)
+    col.prop(p, "show_gap_lines", text="Closest Points")
+    col.prop(p, "show_markers_clearance", text="Markers")
+    col.prop(p, "show_labels_clearance", text="Distances")
+    body.prop(p, "local_view_mode", text="Local View")
+    col = layout.column()
+    col.prop(p, "tint_budget")
+    header, sub = layout.panel("bucketbuilder_display_style", default_closed=False)
+    header.label(text="Style")
+    if sub is not None:
+        col = sub.column()
+        col.prop(p, "tint_strength", text="Tint")
+        col.prop(p, "hatch_pixels", text="Hatch Spacing")
+        row = col.row(align=True, heading="Hatch X-Ray")
+        row.prop(p, "use_xray", text="")
+        sub2 = row.row(align=True)
+        sub2.active = p.use_xray
+        sub2.prop(p, "xray", text="")
+        col.prop(p, "volume_fill")
+        col.prop(p, "wall_gap_line")
+        col.prop(p, "volume_outline_gap")
+        col.prop(p, "badge_scale")
+    header, sub = layout.panel("bucketbuilder_display_colors", default_closed=True)
+    header.label(text="Colors")
+    if sub is not None:
+        col = sub.column()
+        col.prop(p, "color_collision", text="Collision")
+        col.prop(p, "color_clearance", text="Clearance")
+        col.prop(p, "color_outside", text="Outside")
+        col.prop(p, "color_quality", text="Print Quality")
+        col.prop(p, "color_volume", text="Build Volume")
+        col.prop(p, "color_dense", text="Dense Layers")
+        _part_colors(context, sub)
 
 
-class BUCKETBUILDER_PT_performance(_Base, Panel):
-    bl_label = "Performance"
-    bl_idname = "BUCKETBUILDER_PT_performance"
-    bl_parent_id = "BUCKETBUILDER_PT_options"
-    bl_options = {'DEFAULT_CLOSED'}
-
-    def draw(self, context):
-        layout = self.layout
-        mon = monitor.get(context.scene)
-        if mon is not None:
-            stats = mon.world.stats()
-            col = layout.column(align=True)
-            col.label(text=f"{stats['pairs']} neighboring pairs tracked")
-            limit = stats['cache_limit']
-            used = f"{stats['bytes'] / 1e6:.0f} MB of cached data"
-            col.label(text=used + (f" (limit {limit / 2 ** 30:.1f} GB)" if limit else ""))
-            if stats['evictions']:
-                # the limit is in the way: data is dropped and rebuilt
-                col.label(text="Memory limit reached (see Preferences)", icon='INFO')
-            col = layout.column(align=True)
-            if mon.ready_s is not None:
-                col.label(text=f"First complete check after {mon.ready_s:.1f} s")
-            col.label(text="While editing, in milliseconds:")
-            for name, values in (("Update", mon.live_ms), ("Overlay", mon.draw_ms),
-                                 ("Redraw to redraw", mon.frame_ms)):
-                col.label(text=f"{name}: {ops._spread(list(values), unit='')}", icon='BLANK1')
-            col.label(text=f"Overlay triangles: {mon.draw_tris[0] + mon.draw_tris[1]:,}")
+def draw_performance(layout, context, p):
+    """Settings > Performance, now in the add-on's preferences: this scene's timings, the limits."""
+    mon = monitor.get(context.scene)
+    if mon is not None:
+        stats = mon.world.stats()
         col = layout.column(align=True)
-        col.operator("bucketbuilder.copy_report", icon='COPYDOWN')
-        col.operator("bucketbuilder.recheck", icon='FILE_REFRESH')
+        col.label(text=f"{stats['pairs']} neighboring pairs tracked")
+        limit = stats['cache_limit']
+        used = f"{stats['bytes'] / 1e6:.0f} MB of cached data"
+        col.label(text=used + (f" (limit {limit / 2 ** 30:.1f} GB)" if limit else ""))
+        if stats['evictions']:
+            # the limit is in the way: data is dropped and rebuilt
+            col.label(text="Memory limit reached (see Preferences)", icon='INFO')
+        col = layout.column(align=True)
+        if mon.ready_s is not None:
+            col.label(text=f"First complete check after {mon.ready_s:.1f} s")
+        col.label(text="While editing, in milliseconds:")
+        for name, values in (("Update", mon.live_ms), ("Overlay", mon.draw_ms),
+                             ("Redraw to redraw", mon.frame_ms)):
+            col.label(text=f"{name}: {ops._spread(list(values), unit='')}", icon='BLANK1')
+        col.label(text=f"Overlay triangles: {mon.draw_tris[0] + mon.draw_tris[1]:,}")
+    col = layout.column(align=True)
+    col.operator("bucketbuilder.copy_report", icon='COPYDOWN')
+    col.operator("bucketbuilder.recheck", icon='FILE_REFRESH')
+    if p is not None:
+        from .pack import native
+        row = layout.row()
+        row.label(text="Compiled packing code: " + native.status,
+                  icon='CHECKMARK' if native.lib is not None else 'ERROR')
+        col = layout.column()
+        col.prop(p, "budget_ms")
+        col.prop(p, "max_tris_millions")
+        col.prop(p, "memory_gb")
+        total = props.installed_memory()
+        if p.memory_gb <= 0.0:
+            note = f"Automatic: {props.automatic_memory_limit() / props.GIB:.1f} GB"
+            if total is not None:
+                note += f" of the {total / props.GIB:.0f} GB installed"
+            col.label(text=note)
 
 
-class BUCKETBUILDER_PT_units(_Base, Panel):
-    bl_label = "Units"
-    bl_idname = "BUCKETBUILDER_PT_units"
-    bl_parent_id = "BUCKETBUILDER_PT_options"
-    bl_options = {'DEFAULT_CLOSED'}
-
-    def draw(self, context):
-        layout = self.layout
-        scene = context.scene
-        st = props.settings(scene)
-        mon = monitor.get(scene)
-        col = _split(layout)
-        col.prop(st, "unit_mode")
-        sub = col.row()
-        sub.active = st.unit_mode == 'AUTO'
-        sub.prop(st, "dynamic_bucket_size")
-        if mon is not None and mon.unit_note:
-            row = col.row()
-            row.alignment = 'RIGHT'
-            row.label(text=mon.unit_note)
+def draw_units(layout, context, p):
+    """Settings > Units, now in the add-on's preferences. The unit mode belongs to the file (its parts
+    are in its units), so it stays in the scene: this shows the open file's."""
+    layout.label(text="This file:")
+    scene = context.scene
+    st = props.settings(scene)
+    mon = monitor.get(scene)
+    col = _split(layout)
+    col.prop(st, "unit_mode")
+    sub = col.row()
+    sub.active = st.unit_mode == 'AUTO'
+    sub.prop(st, "dynamic_bucket_size")
+    if mon is not None and mon.unit_note:
+        row = col.row()
+        row.alignment = 'RIGHT'
+        row.label(text=mon.unit_note)
 
 
 # ---------------------------------------------------------------------------
@@ -1020,11 +1024,7 @@ CLASSES = (
     BUCKETBUILDER_PT_labels,
     BUCKETBUILDER_PT_report,
     BUCKETBUILDER_PT_pack,
-    BUCKETBUILDER_PT_options,
-    BUCKETBUILDER_PT_display,
-    BUCKETBUILDER_PT_units,
-    BUCKETBUILDER_PT_performance,
-    BUCKETBUILDER_PT_export,
+    # BUCKETBUILDER_PT_export,     (off until the UI Overhaul brings it back: the owner, 2026-12-11)
 )
 
 

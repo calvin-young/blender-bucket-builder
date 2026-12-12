@@ -917,8 +917,8 @@ def _draw_stairs(mon, st, p, shaders, viewport, bias, only=None):
 
 
 def _draw_dense(mon, st, shaders, viewport, ui):
-    """The bands of dense layers as faint orange slabs across the volume, no outline (#53; the owner,
-    2026-11-30: the shaded volume alone reads well)."""
+    """The bands of dense layers as faint orange slabs across the volume with a very thin outline (#53;
+    the owner: no outline on 2026-11-30, a faint thin one on 2026-12-11)."""
     from gpu_extras.batch import batch_for_shader
     bands = _dense_cache(mon, st)
     if not bands:
@@ -944,6 +944,14 @@ def _draw_dense(mon, st, shaders, viewport, ui):
         flat.uniform_float("color", (c[0], c[1], c[2], min(1.0, c[3] * 1.4)))
         batch_for_shader(flat, 'TRIS', {"pos": v[8 * cur:8 * cur + 8]},
                          indices=[(a, b, c) for a, b, c in faces]).draw(flat)
+    # a very thin, faint outline around each band (the owner, 2026-12-11)
+    edges = []
+    for i in range(len(bands)):
+        q = v[8 * i:8 * i + 8]
+        for a, b in ((0, 1), (1, 2), (2, 3), (3, 0), (4, 5), (5, 6), (6, 7), (7, 4), (0, 4), (1, 5), (2, 6), (3, 7)):
+            edges += [q[a], q[b]]
+    line = batch_for_shader(shaders['line'], 'LINES', {"pos": np.ascontiguousarray(edges, dtype=np.float32)})
+    _draw_lines(shaders, line, (c[0], c[1], c[2], min(1.0, 0.35 + 2.0 * c[3])), 0.8 * ui, viewport, xray=False)
 
 
 def _draw_buckets(mon, st, shaders, viewport, ui, col_v, bias):
@@ -995,18 +1003,25 @@ def _draw_bucket_names(mon, st, persp_matrix, width, height, ui):
         live = i == st.bucket_live
         name = b.name if live or not buckets.is_hidden(b) else b.name + " (hidden)"
         color = buckets.color_of(b)
+        # the printer under the name (the owner, 2026-12-11: "Bucket 1" / "HP MJF 5600")
+        printer = props.current_printer_name(st) if live else (b.printer or "")
         if color is None:
-            _text(x + 4 * ui, y + 6 * ui, name, 13 * ui, (1.0, 1.0, 1.0, 0.95) if live else (0.75, 0.75, 0.75, 0.6))
+            col = (1.0, 1.0, 1.0, 0.95) if live else (0.75, 0.75, 0.75, 0.6)
+            _text(x + 4 * ui, y + 22 * ui, name, 13 * ui, col)
+            if printer:
+                _text(x + 4 * ui, y + 6 * ui, printer, 11 * ui, col[:3] + (col[3] * 0.75,))
         else:
             # the bucket's group color; a layout of Compare Layouts is named above its buckets
-            _text(x + 4 * ui, y + 6 * ui, name, 13 * ui, color[:3] + (1.0 if live else 0.85,))
+            _text(x + 4 * ui, y + 22 * ui, name, 13 * ui, color[:3] + (1.0 if live else 0.85,))
+            if printer:
+                _text(x + 4 * ui, y + 6 * ui, printer, 11 * ui, color[:3] + (0.75 if live else 0.6,))
             if b.alt:
                 from .pack import multi
                 try:
                     alt = multi.describe(b.alt)[0]
                 except KeyError:
                     alt = b.alt
-                _text(x + 4 * ui, y + 24 * ui, alt, 16 * ui, color[:3] + (1.0,))
+                _text(x + 4 * ui, y + 40 * ui, alt, 16 * ui, color[:3] + (1.0,))
 
 
 def _dense_cache(mon, st):
