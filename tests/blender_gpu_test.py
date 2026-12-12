@@ -347,7 +347,7 @@ def main():
     bpy.context.view_layer.update()
     mon = settle()
     text = overlay.badge_text(mon.status())
-    assert text[0] == 'WARN' and 'Clearance Warning' in text[1], text
+    assert text[0] == 'WARN' and 'Too Close' in text[1], text
     render(mon, st, 'warning', (520, -330, 330), (180, 130, 60))
     cr, ca, _ = colors(corner(LAST['img']))
     assert ca > 800 and cr == 0, f'no amber badge in the corner ({ca} amber, {cr} red px)'

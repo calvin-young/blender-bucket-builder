@@ -324,7 +324,7 @@ def main():
     draw_all(ctx, 'scene with problems')
     labels = labels_since(n0)
     alerts = [t for k, t in LOG[n0:] if k == 'alert']
-    assert '1 Part Outside Build Volume' in labels and any('Clearance Warning' in t for t in labels), labels[:8]
+    assert '1 Part Outside Build Volume' in labels and any('Pair Too Close' in t or 'Pairs Too Close' in t for t in labels), labels[:8]
     assert not alerts, ('the lines of the verdict are all plain: their color is in the icons', alerts)
     assert 'HP MJF 5600' in labels and LOG[n0:][LOG[n0:].index(('label', 'HP MJF 5600')) + 1] == ('label_icon', 'INFO')
     # The list of problems: previous, on its own, X-ray, next, in that order; then

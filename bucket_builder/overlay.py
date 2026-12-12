@@ -1418,14 +1418,14 @@ def summary(status, local=None):
         rows.append((_count(nout - ntouch, "Part") + " Outside Build Volume", 'out'))
     if ntouch:
         # (at a wall, not past it: printers may reject it all the same)
-        rows.append((_count(ntouch, "Part") + " Touching a Wall (needs 0.001 mm)", 'out'))
+        rows.append((_count(ntouch, "Part") + " Touching a Wall", 'out'))
     if nc:
         rows.append((_count(nc, "Collision") + " Detected", 'fail'))
     warnings = []
     if ncl:
-        warnings.append((_count(ncl, "Clearance Warning"), 'warn'))
+        warnings.append((_count(ncl, "Pair") + " Too Close", 'warn'))
     if nw:
-        warnings.append((_count(nw, "Part") + " Within Wall Gap", 'wall'))
+        warnings.append((_count(nw, "Part") + " Too Close to a Wall", 'wall'))
     nm = status.get('mesh', 0)
     if nm:
         # (open, non-manifold or inside-out meshes, #29: a warning for now, since many models in daily use

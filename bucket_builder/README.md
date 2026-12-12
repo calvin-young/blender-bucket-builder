@@ -69,8 +69,8 @@ a large icon.
 | --- | --- | --- |
 | Magenta square | 2 Parts Outside Build Volume | Parts reach out of the volume, or are outside it altogether. |
 | Red cross | 3 Collisions Detected | Parts touch or cut through each other. |
-| Amber triangle | 4 Clearance Warnings | Parts closer than the clearance. |
-| Amber square | 1 Part Within Wall Gap | A part too close to a side wall. |
+| Amber triangle | 4 Pairs Too Close | Parts closer to each other than the clearance. |
+| Amber square | 1 Part Too Close to a Wall | A part too close to a side wall. |
 | Amber triangle | Not Everything Checked | The scene holds something that is left out (see "What is checked"). |
 | Amber ring | 2 problems ignored / 1 part ignored | What you have left out on purpose, so that it is not forgotten when the build is finished. |
 | Green tick | Build OK | Both checks are on and there is nothing to report. With only one of them on it says **No Collisions** or **Inside Build Volume**. |

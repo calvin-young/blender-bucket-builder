@@ -449,7 +449,7 @@ def step_wall_shot():
     s = mon.status()
     log('status with a part 3 mm from a side wall:', s, '| badge', bc.overlay.badge_text(s)[:2])
     assert s['near_wall'] == 1 and s['collisions'] == 0 and s['partly_out'] == 0, s
-    assert bc.overlay.badge_text(s)[:2] == ('WARN', '1 Part Within Wall Gap'), bc.overlay.badge_text(s)
+    assert bc.overlay.badge_text(s)[:2] == ('WARN', '1 Part Too Close to a Wall'), bc.overlay.badge_text(s)
     shot('gui_6_wall_clearance')
     check_badge('amber', 'wall gap warning', sidebar().x - view_region().x)
     return 0.2

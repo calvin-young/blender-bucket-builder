@@ -908,9 +908,9 @@ class BucketBuilderPreferences(AddonPreferences):
                       "The part sticks out of the printer's build volume, or lies outside it")
     tab_collision: _tab("color_collision", "Collision",
                         "The parts touch or cut through each other")
-    tab_clearance: _tab("color_clearance", "Clearance Warning",
+    tab_clearance: _tab("color_clearance", "Too Close",
                         "The parts are closer to each other than the clearance")
-    tab_wall: _tab("color_clearance", "Within Wall Gap",
+    tab_wall: _tab("color_clearance", "Too Close to a Wall",
                    "The part is closer to a wall of the build volume than the wall gap")
     tab_quality: _tab("color_quality", "Print Quality",
                       "A print-quality note from the density evaluation: it does not fail the build")

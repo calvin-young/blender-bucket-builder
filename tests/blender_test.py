@@ -393,7 +393,7 @@ def main():
     check(abs(r.dist - 3.0) < 0.05, 'distance to the wall ~3 mm', r.dist)
     check(r.tris is not None and len(r.tris) > 0 and float(r.tris[:, :, 0].min()) < 5.0,
           'the geometry inside the margin is collected', len(r.tris))
-    check(badge(s)[:2] == ('WARN', '1 Part Within Wall Gap'), 'it is a warning, not a failure', badge(s))
+    check(badge(s)[:2] == ('WARN', '1 Part Too Close to a Wall'), 'it is a warning, not a failure', badge(s))
     check(mon.walls() == ((F,) * 6, (T, F, F, F)), 'the side it is too close to is known', mon.walls())
     a.location = (357.0, 262.0, 100.0)                 # 3 mm from x high, 2 mm from y high
     update()
@@ -597,7 +597,7 @@ def main():
     mon = settle()
     check(state(mon, a, b) == CLEAR, 'clearance warning at 3 mm with 5 mm threshold')
     s = mon.status()
-    check(badge(s)[:2] == ('WARN', '1 Clearance Warning'), 'the verdict is a clearance warning', badge(s))
+    check(badge(s)[:2] == ('WARN', '1 Pair Too Close'), 'the verdict is a clearance warning', badge(s))
     st.clearance_mm = 2.0
     mon = settle()
     check(state(mon, a, b) == OK, 'lowering the clearance threshold clears it')
@@ -919,7 +919,7 @@ def main():
     s = mon.status()
     check(level('COLLIDE') == 1 and s['collisions'] == 0 and s['clearance'] == 1 and s['ignored_problems'] == 1
           and len(mon.problems()) == 2, 'it stays in the list, marked, and no longer counts', s)
-    check(badge(s)[:2] == ('WARN', '1 Clearance Warning') and '1 problem ignored' in badge(s)[2],
+    check(badge(s)[:2] == ('WARN', '1 Pair Too Close') and '1 problem ignored' in badge(s)[2],
           'the verdict is about what is left, and says that something is ignored', badge(s))
     check(bpy.ops.bucketbuilder.ignore_problem(**row('CLEAR')) == {'FINISHED'}, 'ignore the warning too')
     s = mon.status()
