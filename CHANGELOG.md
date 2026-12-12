@@ -3,7 +3,7 @@
 Versions are tagged `vX.Y.Z` on GitHub, each with a pre-release and its zip. Notes on versions
 before 1.6.4 are in `AGENTS.md` ("Working notes: state") and the GitHub releases.
 
-## Unreleased
+## 1.16.1 (2026-12-12)
 
 * **Plainer problem rows and messages:** "3.0 mm  part-001 and part-002", "part-001 hits part-002",
   "1.2 mm  part-001 to a wall" (no brackets or bars); no "nudged 0.002 mm"; the export error says where to
