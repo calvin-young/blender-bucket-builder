@@ -291,9 +291,22 @@ and can be undone.
   used, so Blender drops them when the file is saved. The build check then
   shows any new collision or clearance problem.
 
-### Pack (Experimental)
+### Autopacking
 
-![The Pack panel with the Part Quality slider, and the Build Report beside a packed build](../docs/images/pack-part-quality.png)
+![The Autopacking panel: Parts, Spacing, Rotation, Strategy, then Pack and the last result](../docs/images/packer-ui/after-results.png)
+
+The panel (Bucket Packer tab) reads top to bottom in the order of the work:
+**Parts** (what to pack: one row per mesh with its copies, how it may turn and how
+many to pack; click a row to edit it below the list), **Spacing (mm)** (between
+parts, preferred, to the walls: the same settings the build check uses),
+**Rotation** (the rule for every part; a part's own rule wins), **Strategy**
+(Priority, Part Quality, Max Density, Search Time), **After Packing**
+(overflow into new buckets, centering), then the **Pack** buttons and a table
+of the **Last Result**: parts packed, buckets, build height, density, time.
+**Compare Layouts**, **Fix Issues Options** and **Advanced** are closed below.
+The preset button in the panel's header saves and loads every packing
+setting as a named preset (Blender's own presets, kept with your user
+settings, so every file can use them).
 
 **Pack** arranges the selected parts (or all visible parts when nothing is
 selected) in the build volume. Parts marked **Locked** stay where they are and
@@ -305,7 +318,7 @@ working, and the badge at the top of the viewport says how far it is.
 
 1. **The first layout** fills the volume part by part, largest first, each
    one as low as it goes. You watch the parts fly in.
-2. **Improving**: for as long as the **Effort** allows, the packer looks for
+2. **Improving**: for as long as the **Search Time** allows, the packer looks for
    better layouts, and the parts move whenever it finds one. It packs the
    copies of each part on their own, one orientation at a time, to find the
    ways they pack best together (81 keycaps standing on edge fit in one layer
@@ -342,23 +355,23 @@ row beside the volume, and the panel says why.
 
 | Setting | What it does |
 | --- | --- |
-| **Goal** | *Big Parts First*: as much as fits, big parts first, so that when not everything fits what is left over is small parts (easier to fit into the next build; and a big part that fails is reprinted sooner); then as low as possible. *Most Parts*: as many parts as fit (small parts first when not all fit, so big ones may be left over). *Lowest Build*: as many parts, then the lowest build, whatever the layers look like. *Even Layers*: as many parts, then the most even density from layer to layer. |
+| **Priority** | *Big Parts First*: as much as fits, big parts first, so that when not everything fits what is left over is small parts (easier to fit into the next build; and a big part that fails is reprinted sooner); then as low as possible. *Most Parts*: as many parts as fit (small parts first when not all fit, so big ones may be left over). *Lowest Build*: as many parts, then the lowest build, whatever the layers look like. *Even Layers*: as many parts, then the most even density from layer to layer. |
 | **Part Quality** | How much part quality counts against packing density. *0 %*: fit as much as possible as low as possible, whatever the faces look like and however uneven the layers (they are still evened out as far as Max Density needs). *50 %* (the default): large flat faces kept apart and off the side walls, even layers. *100 %*: all of that counts more, faces facing up are avoided too, and the height of the build counts little unless it is close to the top of the volume. At every setting the gaps and **Max Density** are kept, and when parts are left out or the build is within a few millimeters of the top the packer takes up to twice the time set, once: that is when a few millimeters decide whether the job fits. The rules are described in `docs/PRINT_QUALITY.md` in the repository. |
-| **Effort** | *Quick*: the first layout and a few seconds more, for a day's work that just has to go in. *Standard*: looks for better layouts for the **Time** given (0: the first layout only). *Best*: keeps looking, starting afresh now and then, until nothing better has turned up for **Give Up After** minutes, at most the **Time Limit** in hours: for a build you will print again and again. Every effort keeps the best layout found so far, so you can stop at any time. |
-| **Rotation** | *Fixed*: parts keep their rotation. *About Z*: they turn about the vertical, in steps of **Turn Step**. *Free*: any of the 24 ways a part's main axes can line up with the volume's. A part's own setting (below the settings, for the active part) overrides this. |
-| **Gap**, **Wall Gap** | The distance kept between parts, and from the side walls. |
+| **Search Time** | *Quick*: the first layout and a few seconds more, for a day's work that just has to go in. *Normal*: looks for better layouts for the **Minutes** given (0: the first layout only). *Thorough*: keeps looking, starting afresh now and then, until nothing better has turned up for **Give Up After** minutes, at most the **Time Limit** in hours: for a build you will print again and again. Every effort keeps the best layout found so far, so you can stop at any time. |
+| **Rotation** (Every Part) | *Fixed*: parts keep their rotation. *About Z*: they turn about the vertical, in steps of **Turn Step**. *Free*: any of the 24 ways a part's main axes can line up with the volume's. *Tilt Range*: upright, leaning between two angles. A part's own rule (in Parts, or Object Properties > Bucket Packer) overrides this. |
+| **Spacing**: Between Parts, Preferred, To Walls | The least distance kept between parts and from the side walls; Preferred is what Fix Issues with Relax raises gaps toward where there is room. |
 | **Max Density** | The packer builds higher rather than exceed this 3D density: it packs as low as the parts go, then lifts them, evenly, until the build is high enough (with Keep Parts Low it lifts only the parts that go in last). If the parts nest so that none can rise on its own, the whole build is raised a little off the floor. |
 
-The list above the settings has one row per mesh among the parts to pack,
-with how many copies of it there are: its rotation and the essential star
-set there apply to every copy of that mesh (linked duplicates share one).
-For the active part: **Pack Rotation** (its own rotation mode, which comes
-before its mesh's), **Locked**
-(it stays where it is), **Essential**: when some parts are marked essential,
+The Parts list has one row per mesh among the parts to pack: name and
+copies, **Turn** (gray: the bucket's rule), **Qty** (the copies, *at least*
+a number, or *Fill*) and the star (**Must Fit First**). These apply to every
+copy of that mesh (linked duplicates share one); the row picked in the list
+is edited in the box below it. **Lock ... in Place** keeps the active part
+where it is. Must Fit First (essential): when some parts are marked essential,
 all of them are placed first and the others only where there is room left
 (no number of other parts outweighs one essential part).
 
-**Improve Current Layout** starts from where the parts are now instead of
+**Improve** (*Keep Trying* while parts wait beside the bucket) starts from where the parts are now instead of
 from an empty volume: every part the exact check finds in a valid place stays
 there (of two parts too close together, the higher one is placed again, as is
 a part outside the volume), the others are placed, and then it looks for a

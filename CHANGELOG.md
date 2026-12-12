@@ -3,6 +3,16 @@
 Versions are tagged `vX.Y.Z` on GitHub, each with a pre-release and its zip. Notes on versions
 before 1.6.4 are in `AGENTS.md` ("Working notes: state") and the GitHub releases.
 
+## Unreleased
+
+* **Autopacking, reorganized for people used to other packers** (docs/PACKER_UI_REVIEW.md): sub-panels in
+  the order of the work, Parts, Spacing (mm), Rotation, Strategy, After Packing, then Pack and a **Last
+  Result** table (parts packed, buckets, build height, density, time); Compare Layouts, Fix Issues Options
+  and Advanced closed below. The part list shows Turn and Qty columns that fit a normal sidebar, and the
+  picked row's settings in full under it, with Lock in Place. **Packing presets** in the panel header
+  save and load every packing setting. Plainer names: Priority (was Goal), Search Time (Effort),
+  Preferred clearance (Aim). Saved files and scripts are unaffected (same property names).
+
 ## 1.12.0 (2026-12-11)
 
 * **Resizing the sidebar is smooth again:** the Layer Density picture is made again only once the
