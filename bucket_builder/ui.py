@@ -194,6 +194,11 @@ class BUCKETBUILDER_UL_pack_parts(UIList):
         m = row.row(align=True)
         m.ui_units_x = 4.5
         m.prop(item, "bucket_builder_pack_mode", text="")
+        q = row.row(align=True)
+        q.ui_units_x = 3.5 if item.bucket_builder_pack_count != 'AT_LEAST' else 5.5
+        q.prop(item, "bucket_builder_pack_count", text="")
+        if item.bucket_builder_pack_count == 'AT_LEAST':
+            q.prop(item, "bucket_builder_pack_min", text="")
         row.prop(item, "bucket_builder_pack_essential", text="", icon='SOLO_ON' if item.bucket_builder_pack_essential
                  else 'SOLO_OFF', emboss=False)
 
@@ -352,7 +357,6 @@ class BUCKETBUILDER_PT_quality(_Base, Panel):
         col.label(text="Material and Mode")
         col.prop(st, "pq_pa12w")
         col.prop(st, "pq_5200_balanced")
-        col.prop(st, "pq_prefer_down")
         header, sub = body.panel("bucketbuilder_pq_thresholds", default_closed=True)
         header.label(text="Thresholds")
         if sub is not None:
@@ -766,8 +770,13 @@ class BUCKETBUILDER_PT_pack(_Base, Panel):
         elif st.pack_effort == 'OVERNIGHT':
             col.prop(st, "pack_overnight_hours")
         col.prop(st, "pack_mode")
+        if st.pack_mode == 'TILT':
+            row = col.row(align=True)
+            row.prop(st, "pack_tilt_min", text="Least")
+            row.prop(st, "pack_tilt_max", text="Most")
+            col.prop(st, "pack_tilt_spin")
         sub = col.column(align=True)
-        sub.active = st.pack_mode == 'Z' or any(o.bucket_builder_pack_mode == 'Z' for o in sel)
+        sub.active = st.pack_mode in ('Z', 'TILT') or any(o.bucket_builder_pack_mode in ('Z', 'TILT') for o in sel)
         sub.prop(st, "pack_z_step")
         col.prop(st, "pack_max_density")
         layout.prop(st, "pack_leave_room")

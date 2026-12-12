@@ -410,8 +410,19 @@ class BucketBuilderSettings(PropertyGroup):
         name="Rotation", default='FREE',
         items=(('FIXED', "Fixed", "Keep each part's rotation; only move it"),
                ('Z', "About Z", "Turn parts about the vertical axis"),
-               ('FREE', "Free", "Any of the 24 axis-aligned orientations of a part's principal axes")),
+               ('FREE', "Free", "Any of the 24 axis-aligned orientations of a part's principal axes"),
+               ('TILT', "Tilt Range", "Upright as it is, leaning between Least and Most degrees off vertical, "
+                "turned about the vertical with Turn About Z")),
         description="How the packer may turn the parts (a part's own setting overrides this)")
+    pack_tilt_min: FloatProperty(
+        name="Least Tilt", default=0.0, min=0.0, max=90.0, precision=1,
+        description="With Tilt Range: the least a part leans off vertical, in degrees")
+    pack_tilt_max: FloatProperty(
+        name="Most Tilt", default=20.0, min=0.0, max=90.0, precision=1,
+        description="With Tilt Range: the most a part leans off vertical, in degrees")
+    pack_tilt_spin: BoolProperty(
+        name="Turn About Z", default=True,
+        description="With Tilt Range: also turn parts about the vertical, by the Turn Step")
     # Since 1.9.4 the checker and the packer share one clearance and one wall gap (the owner,
     # 2026-12-10): these two names stay for scripts and old files, and read and write the shared ones.
     pack_gap: FloatProperty(

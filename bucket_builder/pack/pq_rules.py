@@ -53,9 +53,14 @@ STEP_WINDOW_MM = _VALUES['STEP_WINDOW_MM']
 VERTICAL_DEG = 10.0     # 5200 Balanced mode (PQ-16): a large flat face this close to vertical shows; about
                         # 10 degrees off vertical is the way out (the owner, 2026-12-10)
 VERTICAL_SIN = math.sin(math.radians(VERTICAL_DEG))
-SIDE_X_COS = math.cos(math.radians(30.0))   # PA12W (PQ-17): a large vertical face within 30 degrees of facing
+SIDE_X_COS = math.cos(math.radians(5.0))    # PA12W (PQ-17): a large vertical face within 5 degrees of facing
                         # +-X may show tiger striping; facing +-Y or tilted off vertical is better (the owner,
-                        # 2026-12-10; the 30 degrees are Claude's guess, to confirm)
+                        # 2026-12-10 and 12-11)
+
+# How much each defect of the turn alone weighs in the packer's score, against the Part Quality dial's weight
+# (provisional, to be resolved as more experts weigh in; a slider per defect can set these later). Stair-
+# stepping weighs little: it only shows above about 50 % (the owner, 2026-12-11).
+WEIGHTS = {'up': 1.0, 'shallow': 0.25, 'side_x': 1.0, 'vertical': 1.0}
 
 FACE_NEAR_MM = NEAR_TIGHT_MM            # the farthest any two faces (or a face and a wall) can count
 WALL_COS = math.cos(math.radians(PARALLEL_LOOSE_DEG))     # within this of parallel to a wall: may count

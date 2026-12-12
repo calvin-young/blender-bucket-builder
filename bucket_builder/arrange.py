@@ -426,13 +426,11 @@ class BUCKETBUILDER_OT_suggest_orientation(_PartsOperator, Operator):
         col.prop(self, "avoid_wall")
         col.prop(self, "avoid_side_x")
         col.prop(self, "avoid_vertical")
-        self.layout.prop(self, "prefer_down")
 
     def invoke(self, context, event):
         st = props.settings(context.scene)
         self.avoid_side_x = bool(getattr(st, 'pq_pa12w', False))       # (the scene's material rules)
         self.avoid_vertical = bool(getattr(st, 'pq_5200_balanced', False))
-        self.prefer_down = bool(getattr(st, 'pq_prefer_down', False))
         return self.execute(context)
 
     def execute(self, context):

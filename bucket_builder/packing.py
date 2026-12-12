@@ -20,7 +20,7 @@ import time
 
 import bpy
 import numpy as np
-from bpy.props import BoolProperty, EnumProperty, FloatProperty
+from bpy.props import BoolProperty, EnumProperty, FloatProperty, IntProperty
 from bpy.types import Operator
 
 from . import monitor, props
@@ -32,10 +32,21 @@ MODE_ITEMS = (
     ('FIXED', "Fixed", "Keep the part's rotation; only move it"),
     ('Z', "About Z", "Turn the part about the vertical axis"),
     ('FREE', "Free", "Any of the 24 axis-aligned orientations of its principal axes"),
+    ('TILT', "Tilt Range", "Upright as it is, leaning between Least and Most degrees off vertical, in the "
+     "directions the Turn Step allows; with Turn About Z also turned about the vertical"),
 )
-OBJECT_MODE_ITEMS = (('DEFAULT', "Bucket Default", "Use the rotation set in the Pack panel"),) + MODE_ITEMS
-MESH_MODE_ITEMS = (('DEFAULT', "Default", "Use the rotation set in the Pack panel"),) + MODE_ITEMS
-_MODE = {'FIXED': 'fixed', 'Z': 'z', 'FREE': 'free'}
+OBJECT_MODE_ITEMS = (('DEFAULT', "Bucket Default", "Use the rotation of its mesh, its collection or the bucket"),) \
+    + MODE_ITEMS
+MESH_MODE_ITEMS = (('DEFAULT', "Default", "Use the rotation of the part's collection or the bucket"),) + MODE_ITEMS
+COLLECTION_MODE_ITEMS = (('DEFAULT', "Bucket Default", "Use the rotation set in the Autopacking panel"),) + MODE_ITEMS
+_MODE = {'FIXED': 'fixed', 'Z': 'z', 'FREE': 'free', 'TILT': 'tilt'}
+COUNT_ITEMS = (
+    ('COPIES', "Copies", "Pack the copies there are"),
+    ('AT_LEAST', "At Least", "Pack at least this many: copies are added (linked) when there are fewer"),
+    ('FILL', "Fill", "As many as fit, with the other parts in first: copies are added (linked) for every one "
+     "that fits"),
+)
+FILL_MAX = 400                      # copies a Fill part is offered at most
 
 
 def _mesh_arrays(obj, depsgraph):
@@ -74,13 +85,35 @@ def quality_settings(percent, keep_low=False):
     return d
 
 
-def pack_mode(o, st):
-    """How the packer may turn an object: its own setting, else its mesh's
-    (the part list), else the panel's."""
+def rotation_rule(o, st):
+    """How the packer may turn an object, as (mode key, (least, most) tilt, turn about Z): the first of
+    its own setting, its mesh's (the part list), its collection's, or the bucket's (the Autopacking
+    panel) that is not Default (the owner, 2026-12-10: a bucket default, overridden per part or per
+    collection). The tilt numbers come from the same place as the mode."""
+    def rule(holder, key, prefix):
+        return (key, (float(getattr(holder, prefix + 'tilt_min', 0.0)), float(getattr(holder, prefix + 'tilt_max', 0.0))),
+                bool(getattr(holder, prefix + 'tilt_spin', True)))
     if o.bucket_builder_pack_mode != 'DEFAULT':
-        return o.bucket_builder_pack_mode
+        return rule(o, o.bucket_builder_pack_mode, 'bucket_builder_')
     m = getattr(o.data, 'bucket_builder_pack_mode', 'DEFAULT')
-    return st.pack_mode if m == 'DEFAULT' else m
+    if m != 'DEFAULT':
+        return rule(o.data, m, 'bucket_builder_')
+    for c in getattr(o, 'users_collection', ()):
+        cm = getattr(c, 'bucket_builder_pack_mode', 'DEFAULT')
+        if cm != 'DEFAULT':
+            return rule(c, cm, 'bucket_builder_')
+    return rule(st, st.pack_mode, 'pack_')
+
+
+def pack_mode(o, st):
+    """How the packer may turn an object (the mode key of rotation_rule)."""
+    return rotation_rule(o, st)[0]
+
+
+def pack_count(o):
+    """(how many, 'COPIES' / 'AT_LEAST' / 'FILL') for the part an object belongs to (its mesh's setting)."""
+    me = o.data
+    return int(getattr(me, 'bucket_builder_pack_min', 1)), getattr(me, 'bucket_builder_pack_count', 'COPIES')
 
 
 def is_essential(o):
@@ -317,6 +350,7 @@ class BUCKETBUILDER_OT_pack(Operator):
         vlo, vhi = volume_mm(scene, k)
         dg = context.evaluated_depsgraph_get()
         cache, groups = {}, {}
+        self._wanted = {}
         start = {}
         any_essential = any(is_essential(o) for o in move)
         for o in move:
@@ -326,16 +360,33 @@ class BUCKETBUILDER_OT_pack(Operator):
                 cache[key_mesh] = Mesh(v, t, o.data.name)
             mw = np.array(o.matrix_world, dtype=np.float64)
             L = mw[:3, :3] * k
-            mode = pack_mode(o, st)
+            mode, tilt, spin = rotation_rule(o, st)
+            n_want, how = pack_count(o)
             tier = 1 if (is_essential(o) or not any_essential) else 2
-            gkey = (key_mesh, group_key(L, _MODE[mode]), tier)
+            if how == 'FILL':
+                tier = max(tier, 2) + (1 if any_essential else 0)   # (filled after every other part)
+            gkey = (key_mesh, group_key(L, _MODE[mode]), tier, tilt if mode == 'TILT' else None, spin)
             if gkey not in groups:
-                groups[gkey] = (Part(o.name, cache[key_mesh], 0, _MODE[mode], tier=tier, base=L.copy()), [])
+                groups[gkey] = (Part(o.name, cache[key_mesh], 0, _MODE[mode], tier=tier, base=L.copy(),
+                                     tilt=tilt, spin=spin), [])
+                self._wanted[gkey] = (n_want, how)
             groups[gkey][0].quantity += 1
             groups[gkey][1].append(o)
             M = mw.copy()
             M[:3, :] *= k                           # (mm)
             start[(list(groups).index(gkey), len(groups[gkey][1]) - 1)] = M
+        # quantities beyond the copies there are (At Least, Fill; the owner's "fit N of M", 2026-12-10):
+        # more copies offered to the packer; objects are made (linked) only for those it places
+        self._fill = False
+        vol_room = float(np.prod(np.asarray(vhi, float) - np.asarray(vlo, float)))
+        for gkey, (part, objs) in groups.items():
+            n_want, how = self._wanted.get(gkey, (1, 'COPIES'))
+            if how == 'AT_LEAST':
+                part.quantity = max(part.quantity, n_want)
+            elif how == 'FILL':
+                pv = abs(float(metrics.mesh_stats(part.mesh)[0]) * float(np.linalg.det(part.base))) or 1.0
+                part.quantity = max(part.quantity, min(FILL_MAX, int(0.6 * vol_room / pv) + 1))
+                self._fill = True
         lock = []
         for o in locked:
             v, t = _mesh_arrays(o, dg)
@@ -360,8 +411,8 @@ class BUCKETBUILDER_OT_pack(Operator):
         cfg = props.pq_config(st)
         s.pq_extra = cfg.pop('extra')
         s.pq_thresholds = cfg
-        if st.pq_prefer_down:
-            s.pq_prefer_down = 0.0004               # (light: a 50 x 50 mm face up costs 1 mm of height)
+        # (Prefer Faces Down is left out for now: a large flat face is often the back of the cosmetic one, a
+        # plaque lies face down; an open question, the owner 2026-12-11. pq_prefer_down stays as the hook)
         s.center_xy = bool(st.pack_center) and self.fix == 'NONE'     # (#60; Fix Issues moves parts only a little)
         if self.fix == 'FIX' and st.pack_relax and st.use_clearance and st.clearance_aim_mm > gap:
             s.gap_aim = float(st.clearance_aim_mm)      # (Relax: Jiggle toward the aim, never below the least)
@@ -369,7 +420,7 @@ class BUCKETBUILDER_OT_pack(Operator):
         self._start = start if (self.improve or self.fix != 'NONE') else None
         self._mode = 'pack' if self.fix == 'NONE' else self.fix.lower()
         # Pack From Scratch: parts that don't fit go on into new buckets (the owner, 2026-12-01)
-        self._overflow = bool(st.pack_overflow and self._mode == 'pack' and not self.improve)
+        self._overflow = bool(st.pack_overflow and self._mode == 'pack' and not self.improve) and not self._fill
         from . import buckets
         self._base = st.bucket_live if buckets.several(st) else 0
         self._bmap = {0: self._base}            # the job's bucket -> the file's bucket
@@ -513,7 +564,8 @@ class BUCKETBUILDER_OT_pack(Operator):
             self._shown = (v, time.perf_counter())
             self._applied = 0
         for p in res.placements[self._applied:]:
-            self._place(context, p)
+            if p.copy < len(self._objects[p.part]):     # (copies to be added wait for the final layout)
+                self._place(context, p)
         self._applied = len(res.placements)
 
     def _bucket(self, context, b):
@@ -535,9 +587,22 @@ class BUCKETBUILDER_OT_pack(Operator):
         buckets.rescope(scene)
         return self._bmap[b]
 
+    def _copy_for(self, part, copy):
+        """The object for copy `copy` of a part: one of its own, or a linked copy made now (At Least,
+        Fill), in the same collections, with the same packer settings."""
+        objs = self._objects[part]
+        while len(objs) <= copy:
+            src = objs[0]
+            o = src.copy()                          # (the same mesh: a linked copy, as Alt+D makes)
+            self._made = getattr(self, '_made', set()) | {o.as_pointer()}
+            for c in src.users_collection:
+                c.objects.link(o)
+            objs.append(o)
+        return objs[copy]
+
     def _place(self, context, p):
         """Put the object of placement p where the job put it, in the bucket it went into."""
-        o = self._objects[p.part][p.copy]
+        o = self._copy_for(p.part, p.copy)
         M = p.matrix.copy()
         b = int(getattr(p, 'bucket', 0) or 0)
         if b:
@@ -574,6 +639,11 @@ class BUCKETBUILDER_OT_pack(Operator):
         for p in res.placements:
             o = self._place(context, p)
             placed.add(o.as_pointer())
+        # (copies added for At Least / Fill that the final layout doesn't use are not kept)
+        for objs in self._objects:
+            for o in [o for o in objs if o.as_pointer() in getattr(self, '_made', ()) and o.as_pointer() not in placed]:
+                objs.remove(o)
+                bpy.data.objects.remove(o)
         # parts that did not fit go in a row beside the volume, out of the way
         n_buckets = 1 + max([int(getattr(p, 'bucket', 0) or 0) for p in res.placements], default=0)
         rest = [o for objs in self._objects for o in objs if o.as_pointer() not in placed]
@@ -1074,7 +1144,68 @@ def _matrix(M):
     return Matrix([list(map(float, row)) for row in M])
 
 
-CLASSES = (BUCKETBUILDER_OT_pack, BUCKETBUILDER_OT_pack_stop, BUCKETBUILDER_OT_pack_timing)
+def draw_rotation_rule(layout, holder, prop='bucket_builder_pack_mode', prefix='bucket_builder_'):
+    """The rotation rule of an object, mesh, collection or the bucket: the mode, and with Tilt Range its
+    numbers (one look everywhere)."""
+    layout.prop(holder, prop)
+    if getattr(holder, prop) == 'TILT':
+        row = layout.row(align=True)
+        row.prop(holder, prefix + 'tilt_min', text="Least")
+        row.prop(holder, prefix + 'tilt_max', text="Most")
+        layout.prop(holder, prefix + 'tilt_spin')
+
+
+class BUCKETBUILDER_PT_collection_packing(bpy.types.Panel):
+    """The packer's rotation rule for the parts of a collection (Properties > Collection)."""
+    bl_label = "Bucket Packer"
+    bl_idname = "BUCKETBUILDER_PT_collection_packing"
+    bl_space_type = 'PROPERTIES'
+    bl_region_type = 'WINDOW'
+    bl_context = 'collection'
+    bl_options = {'DEFAULT_CLOSED'}
+
+    @classmethod
+    def poll(cls, context):
+        return getattr(context, 'collection', None) is not None
+
+    def draw(self, context):
+        layout = self.layout
+        layout.use_property_split = True
+        layout.use_property_decorate = False
+        draw_rotation_rule(layout, context.collection)
+
+
+class BUCKETBUILDER_PT_object_packing(bpy.types.Panel):
+    """The packer's settings of one part (Properties > Object)."""
+    bl_label = "Bucket Packer"
+    bl_idname = "BUCKETBUILDER_PT_object_packing"
+    bl_space_type = 'PROPERTIES'
+    bl_region_type = 'WINDOW'
+    bl_context = 'object'
+    bl_options = {'DEFAULT_CLOSED'}
+
+    @classmethod
+    def poll(cls, context):
+        o = getattr(context, 'object', None)
+        return o is not None and o.type == 'MESH'
+
+    def draw(self, context):
+        layout = self.layout
+        layout.use_property_split = True
+        layout.use_property_decorate = False
+        o = context.object
+        draw_rotation_rule(layout, o)
+        layout.prop(o, "bucket_builder_pack_lock")
+        layout.prop(o, "bucket_builder_pack_essential")
+        col = layout.column(heading="Every Copy of the Mesh")
+        draw_rotation_rule(col, o.data)
+        col.prop(o.data, "bucket_builder_pack_count")
+        if o.data.bucket_builder_pack_count == 'AT_LEAST':
+            col.prop(o.data, "bucket_builder_pack_min")
+
+
+CLASSES = (BUCKETBUILDER_OT_pack, BUCKETBUILDER_OT_pack_stop, BUCKETBUILDER_OT_pack_timing,
+           BUCKETBUILDER_PT_collection_packing, BUCKETBUILDER_PT_object_packing)
 
 
 def register():
@@ -1091,6 +1222,26 @@ def register():
         name="Pack Rotation", items=MESH_MODE_ITEMS, default='DEFAULT',
         description="How the packer may turn every part made of this mesh (a part's own setting "
                     "overrides this)")
+    bpy.types.Collection.bucket_builder_pack_mode = EnumProperty(
+        name="Pack Rotation", items=COLLECTION_MODE_ITEMS, default='DEFAULT',
+        description="How the packer may turn the parts in this collection (a part's or its mesh's own "
+                    "setting overrides this)")
+    for t in (bpy.types.Object, bpy.types.Mesh, bpy.types.Collection):
+        t.bucket_builder_tilt_min = FloatProperty(
+            name="Least Tilt", default=0.0, min=0.0, max=90.0, precision=1,
+            description="With Tilt Range: the least the part leans off vertical, in degrees")
+        t.bucket_builder_tilt_max = FloatProperty(
+            name="Most Tilt", default=20.0, min=0.0, max=90.0, precision=1,
+            description="With Tilt Range: the most the part leans off vertical, in degrees")
+        t.bucket_builder_tilt_spin = BoolProperty(
+            name="Turn About Z", default=True,
+            description="With Tilt Range: also turn the part about the vertical, by the Turn Step")
+    bpy.types.Mesh.bucket_builder_pack_count = EnumProperty(
+        name="Quantity", items=COUNT_ITEMS, default='COPIES',
+        description="How many of this part to pack: the copies there are, at least a number, or as many as fit")
+    bpy.types.Mesh.bucket_builder_pack_min = IntProperty(
+        name="At Least", default=1, min=1, soft_max=200,
+        description="With At Least: how many copies of this part to pack (copies are added when there are fewer)")
     bpy.types.Mesh.bucket_builder_pack_essential = BoolProperty(
         name="Essential", default=False,
         description="Every part made of this mesh is essential: placed before the others")
@@ -1105,6 +1256,11 @@ def register():
 def unregister():
     while _badge_handle:
         bpy.types.SpaceView3D.draw_handler_remove(_badge_handle.pop(), 'WINDOW')
+    for t in (bpy.types.Object, bpy.types.Mesh, bpy.types.Collection):
+        del t.bucket_builder_tilt_min, t.bucket_builder_tilt_max, t.bucket_builder_tilt_spin
+    del bpy.types.Collection.bucket_builder_pack_mode
+    del bpy.types.Mesh.bucket_builder_pack_count
+    del bpy.types.Mesh.bucket_builder_pack_min
     del bpy.types.Object.bucket_builder_pack_essential
     del bpy.types.WindowManager.bucket_builder_pack_part
     del bpy.types.Mesh.bucket_builder_pack_essential

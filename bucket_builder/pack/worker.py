@@ -53,7 +53,8 @@ def write_job(folder, parts, settings, locked=(), start=None, mode='pack', overf
             arrays['t%d' % j] = np.asarray(p.mesh.tris, np.int32)
         spec.append({'name': 'part-%03d' % (len(spec) + 1), 'mesh': j, 'quantity': int(p.quantity), 'mode': p.mode,
                      'tier': int(p.tier), 'base': np.asarray(p.base, float).tolist(),
-                     'close_cells': p.close_cells})
+                     'close_cells': p.close_cells, 'tilt': [float(x) for x in getattr(p, 'tilt', (0.0, 0.0))],
+                     'spin': bool(getattr(p, 'spin', True))})
     for n, (m, M) in enumerate(locked):
         arrays['lv%d' % n] = np.asarray(m.verts, np.float64)
         arrays['lt%d' % n] = np.asarray(m.tris, np.int32)
@@ -129,7 +130,8 @@ def main(folder):
             if j not in meshes:
                 meshes[j] = Mesh(z['v%d' % j], z['t%d' % j], sp['name'])
             parts.append(Part(sp['name'], meshes[j], sp['quantity'], sp['mode'], sp['tier'],
-                              np.array(sp['base']), sp['close_cells']))
+                              np.array(sp['base']), sp['close_cells'], tuple(sp.get('tilt', (0.0, 0.0))),
+                              bool(sp.get('spin', True))))
         locked = [(Mesh(z['lv%d' % n], z['lt%d' % n], 'locked'), z['lM%d' % n]) for n in range(job['locked'])]
         start = {(i, c): z['sM%d' % n] for n, (i, c) in enumerate(job.get('start', []))} or None
         s = Settings(vlo=job['vlo'], vhi=job['vhi'], **job['settings'])

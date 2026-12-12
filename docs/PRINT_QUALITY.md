@@ -53,7 +53,7 @@ tooltip, and a ? button beside Print-Quality Notes explains each one. Names and 
 | PQ-07 | Capillary Defect | a large flat face pointing straight up |
 | PQ-09 | Stair-Stepping (proposed) | a large face a few degrees off the layers |
 | PQ-16 | Vertical Face (5200 Balanced) | a large flat face within 10 degrees of vertical, with that rule on |
-| PQ-17 | Tiger Striping (PA12W) | a large vertical flat face facing +-X, with that rule on |
+| PQ-17 | Tiger Striping (PA12W) | a large vertical flat face within 5 degrees of facing +-X, with that rule on |
 
 ## Part quality rules
 
@@ -206,15 +206,19 @@ tooltip, and a ? button beside Print-Quality Notes explains each one. Names and 
 
 * **Problem**: in PA12W, large vertical flat faces facing +X or -X can show tiger striping.
 * **Avoid**: face them +Y or -Y, or tilt off vertical. Detect: a large face within 10 degrees of vertical and
-  within 30 degrees of facing +-X (the 30 degrees are Claude's guess, to confirm). Checkbox, off by default;
-  TPU and PA12 nuances later.
+  within 5 degrees of facing +-X (the owner, 2026-12-11). Checkbox, off by default; TPU and PA12 nuances
+  later. Provisional, to be resolved as more experts weigh in.
 * **Source**: the owner, 2026-12-10.
 
-### PQ-18 Faces down look better than faces up (preference)
+### PQ-18 Faces down look better than faces up (open question)
 
-* Down-facing surfaces generally look better than up-facing ones (a figurine's face down). The light version
-  (Prefer Faces Down): among turns with the same defects, large flat faces down. Off by default; the owner
-  thinks orienting and locking is often better left to the user.
+* Down-facing surfaces generally look better than up-facing ones (a figurine's face down). But a large flat
+  face is often the back of the cosmetic one (a name plaque lies face down, its flat back up), so a rule on
+  large flat faces would get it backwards (the owner, 2026-12-11). Left out of the interface and the packer
+  for now (`Settings.pq_prefer_down` stays as the hook); orienting and locking is the user's way for now.
+
+Weights (provisional): stair-stepping weighs a quarter of the other turn-only defects in the packer's score
+(`pq_rules.WEIGHTS`), so it registers only above about 50 % Part Quality (the owner, 2026-12-11).
 
 ### PQ-10 Interlocking parts
 

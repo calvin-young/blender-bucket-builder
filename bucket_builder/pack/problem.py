@@ -11,7 +11,7 @@ import numpy as np
 
 from . import printers
 
-MODES = ('fixed', 'z', 'free')
+MODES = ('fixed', 'z', 'free', 'tilt')
 
 
 FLOOR_INSET = 0.001     # mm placing tools keep above the floor, to be safe (the owner, 2026-11-19), though
@@ -28,7 +28,10 @@ class Part:
     """A part to place, `quantity` times.  `base` is its linear part as given
     (rotation and scale); the modes turn it further: `fixed` keeps it, `z`
     turns it about the vertical axis, `free` puts it on any of the 24
-    axis-aligned orientations of its principal frame."""
+    axis-aligned orientations of its principal frame, `tilt` keeps it upright
+    within a range of leaning (`tilt`, degrees off vertical, in any direction the
+    Turn Step allows) and turns it about the vertical when `spin` (rotation
+    rules, the owner, 2026-12-10)."""
     name: str
     mesh: object
     quantity: int = 1
@@ -36,6 +39,8 @@ class Part:
     tier: int = 1
     base: np.ndarray = field(default_factory=lambda: np.eye(3))
     close_cells: int = None           # None: 2 for an open mesh, else 0
+    tilt: tuple = (0.0, 0.0)          # mode 'tilt': (least, most) degrees the part's own up may lean off vertical
+    spin: bool = True                 # mode 'tilt': may also turn about the vertical (by the Turn Step)
 
 
 @dataclass
@@ -383,6 +388,43 @@ def z_turn_of(A, base):
     return float(np.degrees(np.arctan2(G[1, 0], G[0, 0])))
 
 
+TILT_STEP = 5.0         # degrees between the leanings a 'tilt' part tries
+
+
+def tilt_angles(lo, hi, step=TILT_STEP):
+    """The leanings tried in [lo, hi] degrees: both ends and every `step` between."""
+    lo, hi = max(0.0, float(lo)), max(float(lo), float(hi))
+    out = [lo]
+    a = (np.floor(lo / step) + 1) * step
+    while a < hi - 1e-9:
+        out.append(float(a))
+        a += step
+    if hi > lo + 1e-9:
+        out.append(hi)
+    return out
+
+
+def tilt_orientations(base, tilt, spin, z_step):
+    """A part upright as `base` leaning off vertical by each of tilt_angles(*tilt), toward each
+    direction the Turn Step allows, then turned about the vertical by the Turn Step when `spin`;
+    duplicates dropped."""
+    base = np.asarray(base, float)
+    dirs = z_angles(z_step)
+    spins = dirs if spin else [0.0]
+    out, seen = [], set()
+    for t in tilt_angles(*tilt):
+        for d in (dirs if t > 1e-9 else [0.0]):
+            c, s_ = np.cos(np.radians(t)), np.sin(np.radians(t))
+            lean = rot_z(d) @ np.array([[1.0, 0.0, 0.0], [0.0, c, -s_], [0.0, s_, c]]) @ rot_z(-d)
+            for sp in spins:
+                A = rot_z(sp) @ lean @ base
+                key = np.round(A, 6).tobytes()
+                if key not in seen:
+                    seen.add(key)
+                    out.append(A)
+    return out
+
+
 def orientations(part, z_step=30.0):
     """The linear parts to try for a part, as 3 x 3 arrays."""
     base = np.asarray(part.base, float)
@@ -390,6 +432,8 @@ def orientations(part, z_step=30.0):
         return [base]
     if part.mode == 'z':
         return [rot_z(a) @ base for a in z_angles(z_step)]
+    if part.mode == 'tilt':
+        return tilt_orientations(base, part.tilt, part.spin, z_step)
     if part.mode == 'free':
         V = np.asarray(part.mesh.verts, float) @ base.T
         P = free_frame(V)

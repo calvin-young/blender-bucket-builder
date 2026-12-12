@@ -13,6 +13,16 @@ before 1.6.4 are in `AGENTS.md` ("Working notes: state") and the GitHub releases
 * **Export Print File is hidden** until the interface overhaul brings it back.
 * **Dense layers** get a very thin, faint outline again.
 * **Bucket names** in the viewport show the printer on a second line.
+* **Rotation rules**: Tilt Range (upright, leaning between Least and Most degrees off vertical, turned about Z
+  with Turn About Z) beside Fixed, About Z and Free; a bucket default (Autopacking), overridden per collection
+  (Properties > Collection > Bucket Packer), per mesh (the part list) or per object (Properties > Object).
+* **Fit N of M**: a Quantity per part (the part list, Properties > Object): the Copies there are, At Least N,
+  or Fill (as many as fit after the other parts). Linked copies are added for the ones placed.
+* **Part Quality, provisional rules** (the owner, 2026-12-11): stair-stepping weighs a quarter of the other
+  defects of a part's turn, so it shows only above about 50 %; Tiger Striping (PA12W) counts faces within 5
+  degrees of facing +-X (was 30); Prefer Faces Down is out of the interface (an open question: a plaque's
+  large flat face is its back).
+
 ## 1.11.0 (2026-12-11)
 
 * **Part Quality at 100 % now turns parts to avoid defects** (the owner saw nothing tilt): a 50 x 50 mm face
@@ -32,6 +42,7 @@ before 1.6.4 are in `AGENTS.md` ("Working notes: state") and the GitHub releases
   It has checkboxes for the two material rules and Prefer Faces Down.
 
 ## 1.10.0 (2026-12-11)
+
 * **Part Quality**, a pane of its own beside Build Volume and Collision Detection: *Evaluate Part Quality*
   (its own switch; scenes that had print-quality notes on keep them), *Show* the defects to list and draw
   (Capillary Defect, Stair-Stepping, Elephant Skin, Wall Elephant Skin), Stair-Stepping Lines with Visible

@@ -148,13 +148,14 @@ POSE_KINDS = ('up', 'shallow', 'side_x', 'vertical')
 
 
 def pose_defects(f, extra=None):
-    """(count, area) of the faces of f with a defect that depends on the turn alone (the capillary
-    defect, stair-stepping, and the material / mode rules in `extra`): what the packer weighs per
-    orientation (faces by a wall depend on where the part goes)."""
+    """(count, weighted area) of the faces of f with a defect that depends on the turn alone (the
+    capillary defect, stair-stepping, and the material / mode rules in `extra`), each area times its
+    pq_rules.WEIGHTS: what the packer weighs per orientation (faces by a wall depend on where it goes)."""
     if f is None or not len(f):
         return 0, 0.0
-    bad = np.array([k in POSE_KINDS for k in classify(f, extra)])
-    return int(bad.sum()), (float(f.area[bad].sum()) if bad.any() else 0.0)
+    kinds = classify(f, extra)
+    w = np.array([pq_rules.WEIGHTS.get(k, 0.0) if k in POSE_KINDS else 0.0 for k in kinds])
+    return int((w > 0).sum()), float((f.area * w).sum())
 
 
 def turned(f, R):

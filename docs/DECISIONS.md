@@ -699,6 +699,36 @@ aliases for scripts. `props.migrate_settings` converts files from 1.9.3 once (`b
 an explicitly set checker value stays; otherwise the packer's value is taken where the packer was the
 one using it; values at their defaults take the new defaults (Claude's rule).
 
+### How parts get their orientation: rules in the packer, a few constraints, the user's own (2026-12-11)
+
+The owner's open question (2026-12-10): should the packer (a) apply the print-quality rules itself, (b)
+take limited user constraints, or (c) leave orientation to the user, who orients and locks? Decision
+(proposed by the orchestrator and Claude; the owner to confirm): **(a) by default, with (b) and (c) as
+escape hatches, and no rule language.**
+
+* **(a) The packer bakes in the rules**, each defect with its own toggle (Part Quality > Show, the material
+  and mode checkboxes) and weight (`pq_rules.WEIGHTS`, the hook for a slider per defect later), scaled by
+  the Part Quality dial. Most users don't know the rules; the people who do disagree at the edges, which
+  is why every rule is visible, named by its defect, switchable and documented as provisional
+  (PRINT_QUALITY.md) until more experts weigh in. The dial keeps the trade against density in one place.
+* **(b) Limited constraints**: a rotation rule per bucket, overridden per collection, mesh or object
+  (Fixed, About Z, Free, Tilt Range with least / most lean and Turn About Z). These are the constraints
+  people state in practice ("keep it upright", "lean it 10 - 20 degrees", "never turn this one"), and the
+  word for each says what the part may do, not which plane is "fixed" (the ambiguity of "Fix Z direction"
+  / "Fix bottom plane" in a commercial packer). Locking about single axes is covered by these four: X and
+  Y locked = About Z; all = Fixed; none = Free; leaning only = Tilt Range without Turn About Z.
+* **(c) The user orients and locks**: Fixed (or Locked, which also keeps the place) always wins over the
+  rules; Suggest Orientation helps to orient by hand.
+* **Not a rule language** (allowed angle sets, expressions, per-face constraints): hard to explain, hard
+  to test, and each new rule can be added as a named option when practice asks for it.
+
+### Fit N of M (2026-12-11)
+
+Per mesh (the part list, or Properties > Object), a Quantity: Copies (as there are), At Least N, or Fill.
+At Least and Fill offer the packer more copies than exist; Fill parts go in a tier after every other part
+and are offered as many as 60 % of the bucket's volume would take (at most 400); Overflow is off while a
+part fills. Linked copies (as Alt+D) are made only for the copies the final layout places.
+
 ## Tried and abandoned
 
 **Hiding the snap wireframe**

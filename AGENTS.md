@@ -50,6 +50,7 @@ Cursor and Gemini CLI read it directly.
     blender --background --python tests/blender_large_test.py    # large parts, memory
     blender --background --python tests/blender_report_test.py   # Build Report
     blender --background --python tests/blender_pack_test.py     # the Pack operator
+    blender --background --python tests/blender_rules_test.py    # rotation rules, At Least / Fill
     blender --background --python tests/blender_export_test.py   # Export Print File, round trip
     blender --background --python tests/blender_labels_test.py   # labels (needs Decal Press in the profile; -- --count 200 for timings)
     # window: SDL_VIDEO_FORCE_EGL=1 bash tests/gui_on_xvfb.sh blender out blender_gui_labels.py  (Add Label with a click, undo/redo, the 1.9.0 undo crash)
