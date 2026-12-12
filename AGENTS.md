@@ -465,6 +465,8 @@ Arrange tools (1.4.0, owner's request of 2026-10-21; `arrange.py`, panel
 
 ## Working notes: state
 
+**Current (2026-12-11): version 1.12.0.** Per-version history is in CHANGELOG.md; the notes below are older working notes. Roadmap: GitHub issues labelled `enhancement` (open design questions are issues too), design notes in `docs/proposals/` and `docs/VISION.md`, decisions in `docs/DECISIONS.md`. Import wizard and per-part rotation-rule UI belong to the UI Overhaul repo (blender-polymer-pbf-prep).
+
 Keep this and the next section current; push after every verified step.
 
 **2026-11-10 (packer day, 1.5.2).** Speed: the first layout of many

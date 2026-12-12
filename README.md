@@ -50,12 +50,16 @@ wasn't enough.
 
 ## Status
 
-**Version 1.5.3**, in production use by its first user. Tested on Blender 5.2. It's declared for
+**Version 1.12.0** ([CHANGELOG.md](CHANGELOG.md)), in production use by its first user. Tested on Blender 5.2. It's declared for
 4.2 and newer, but the versions in between haven't been tried yet.
 
 The add-on is developed almost entirely by an AI assistant (Claude), with little human code review.
 The maintainer sets the requirements, tests each build on real work, and reviews the behavior and
 the UI. [docs/PROMPT_STATS.md](docs/PROMPT_STATS.md) records how much human steering went in.
+
+## Roadmap
+
+Planned and open work is in the [open enhancement issues](https://github.com/calvin-young/blender-bucket-builder/issues?q=is%3Aopen+label%3Aenhancement). Longer design notes are in [docs/proposals/](docs/proposals/) and [docs/VISION.md](docs/VISION.md). Why things are built the way they are, and what was tried and dropped: [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## Contributing
 
