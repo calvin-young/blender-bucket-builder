@@ -3,6 +3,18 @@
 Versions are tagged `vX.Y.Z` on GitHub, each with a pre-release and its zip. Notes on versions
 before 1.6.4 are in `AGENTS.md` ("Working notes: state") and the GitHub releases.
 
+## Unreleased
+
+* **Part tools in Manual Packing** (from a colleague's smoke test): **Lay Out Beside Bucket** puts parts on a
+  grid beside the bucket, biggest first, and **Lay Out Imported Parts** does it after every import (#73);
+  **Turn 90°** buttons, +/- X, Y, Z, each part about its own middle (#78); **Hide Unselected / Show All**,
+  Blender's own H / Alt+H, also in the right-click menu (#76); **triangle-count warnings** per part and
+  for the build (1 M and 10 M by default, in Preferences > Performance) with a **Decimate** menu (to 500 k,
+  to 200 k, Planar) that adds a modifier to every copy, so it can be changed or removed (#74).
+* **Mesh defects** are tinted orange in the viewport and triaged in their rows: *Likely fine* (a few open
+  edges), *Unpredictable* (non-manifold edges, flipped normals, inside out), *May be rejected* (more than 10
+  open edges). Provisional rules, not yet checked against prints (#75).
+
 ## 1.14.0 (2026-12-12)
 
 * **Autopacking, round 2:** starter presets (Print Quality First, Fewest Buckets, Quick Check) in the

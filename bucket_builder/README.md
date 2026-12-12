@@ -291,6 +291,17 @@ and can be undone.
   used, so Blender drops them when the file is saved. The build check then
   shows any new collision or clearance problem.
 
+
+**Part tools** (Manual Packing, below the Orient buttons): **Turn 90°** (+/- X, Y, Z,
+each selected part about its own middle); **Lay Out Beside Bucket** (the selected
+parts, or every part outside the bucket, on a grid beside it, biggest first), and
+**Lay Out Imported Parts** to do that after every import; **Hide Unselected** and
+**Show All** (Blender's H and Alt+H, also in the right-click menu). Parts with more
+triangles than Preferences > Performance allows (1 M per part, 10 M for the build)
+are listed with a **Decimate** menu: to 500 k or 200 k triangles, or Planar (flat
+areas only). It adds a Decimate modifier to every copy of the mesh, so you can
+change, apply or remove it.
+
 ### Autopacking
 
 ![The Autopacking panel: Parts, Spacing, Rotation, Strategy, then Pack and the last result](../docs/images/packer-ui/after-results.png)

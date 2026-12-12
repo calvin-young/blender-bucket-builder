@@ -774,3 +774,13 @@ part fills. Linked copies (as Alt+D) are made only for the copies the final layo
 | Bucket Monitoring mixed state shown as "(2 of 3)", lit when any check is on | Claude's choice 2026-12-01 |
 | Replace Part: Automatic placement, 1e-4 shape tolerance, Same Shape and whole scene by default, names kept | Assumed 2026-12-03 (Claude), #67 |
 | What was asked and what was assumed, item by item | `docs/TALLY.md` |
+
+
+## Mesh defects by severity (provisional, 2026-12-12, #75)
+
+Rows of mesh problems start with a severity: *Likely fine* (up to `monitor.OPEN_MINOR` = 10 open edges: small
+gaps that slicers close), *Unpredictable* (edges of more than two faces, flipped normals, a part inside out:
+which side is solid depends on how the printer software repairs it), *May be rejected* (more than 10 open
+edges: real holes, no inside). Chosen by Claude from general slicer behavior, not measured on prints; the
+owner or a tester should correct them. The parts are tinted orange (the Clearance color) in the viewport,
+in the same pass and triangle budget as the collision tint.
