@@ -308,3 +308,49 @@ beside its numbers, and Bucket Builder is rerun under the same constraint. New
 buckets join the set; none leave it. Results live on the Workbench
 `autopacker` card (`bench` in its row).
 
+
+## 13. Regression check before sharing (2026-12-17, 1.16.1)
+
+Did the changes of 1.9 - 1.16 (print-quality weights, Tilt Range, At Least / Fill, the box-pass
+fixes, packing margins) make the packer's results worse? `tools/bench_suite.py --time 30 --referee`
+(rush goal, no density limit, wall gap 5 mm, each bucket's own gap) on the 13 synthetic buckets, at
+v1.8.0 (the last build before 1.9) and at main (1.16.1 plus the stacks fix below), each bucket in its own
+process, side by side on the workstation. Height (mm) / density (%) / seconds / referee:
+
+| Bucket | Parts | 1.8.0, one process | main, one process | 1.8.0, 8 processes | main, 8 processes |
+|---|---|---|---|---|---|
+| keycaps | 81/81 | 34.0 / 12.7 / 21 / clean | 34.0 / 12.7 / 12 / clean | 34.0 / 21 s | 34.0 / 14 s |
+| pringles | 150/150 | 56.8 / 13.8 / 275 / clean | 56.8 / 13.8 / 42 / clean | 56.8 / 288 s | 56.8 / 48 s |
+| tees | 200/200 | 38.0 / 34.4 / 44 / clean | 38.0 / 34.4 / 14 / clean | 38.0 / 15 s | 38.0 / 15 s |
+| figurines | 80/80 | 55.1 / 4.9 / 3 / clean | 55.1 / 4.9 / 2 / clean | 55.1 / 3 s | 55.1 / 2 s |
+| nuts | 600/600 | 38.0 / 29.6 / 45 / clean | 38.0 / 29.6 / 33 / clean | 38.0 / 31 s | 38.0 / 31 s |
+| bureau-day | 82/82 | 60.0 / 16.9 / 15 / **violations** | 55.1 / 18.4 / 4 / clean | 55.1 / 15 s | 55.1 / 8 s |
+| workshop | 186/186 | 242.0 / 4.8 / 38 / **violations** | 253.0 / 4.5 / 48 / clean | 242.0 / 45 s, violations | 253.0 / 53 s |
+| one-offs | 60/60 | 352.2 / 15.7 / 33 / clean | 255.6 / 21.7 / 30 / clean | 255.6 / 35 s | 255.6 / 30 s |
+| sockets | 30/30 | 140.0 / 7.3 / 3 / clean | 140.0 / 7.3 / 1 / clean | 140.0 / 3 s | 140.0 / 2 s |
+| giant | 31/31 | 180.0 / 5.6 / 2 / clean | 180.0 / 5.6 / 2 / clean | 180.0 / 2 s | 180.0 / 2 s |
+| varied-chips | 50/50 | 38.2 / 7.3 / 96 / clean | 38.2 / 7.3 / 19 / clean | 38.2 / 102 s | 38.2 / 19 s |
+| huge-and-tiny | 503/503 | 164.0 / 8.3 / 32 / clean | 164.0 / 8.3 / 32 / clean | 164.0 / 31 s | 164.0 / 31 s |
+| mix-a | 375/375 | 165.7 / 16.0 / 27 / clean | 165.7 / 16.0 / 7 / clean | 165.7 / 41 s | 165.7 / 19 s |
+
+* **No regression.** Every part placed on every bucket, every layout clean, heights equal or lower
+  except workshop (+11 mm, 4.5 %): its 242 mm layout at 1.8.0 - 1.9.0 broke the gap (the referee
+  found pairs closer than asked). Run per release tag, the height changes at 1.9.4, in 5dca0bd ("Pack
+  a hair beyond the clearances; keep the box pass's gap on both sides", #62), which made it clean.
+  Unchanged from 1.9.4 to main.
+* Times: the "seconds" include the final exact check, so they can pass the 30 s set; pringles and
+  varied-chips are 5 - 6 times faster than at 1.8.0 (the packer no longer paints collision regions in
+  its own worlds, DECISIONS 2026-12-02).
+* **Fixed on the way:** at Part Quality 0 (the Fewest Buckets preset) the stacks stage could run on NaN
+  for the whole time set when two parts of a group never overlap along the stack, so the build kept its
+  first layout (found on one of the owner's real buckets; synthetic test in `tests/test_pack_stack.py`).
+  The table above is the same before and after the fix.
+* **Defaults in Blender** (`bpy.ops.bucketbuilder.pack` in background mode, packing in Blender's own
+  process; Part Quality 50 %, rotation Free, Max Density 10 %, gap 5 mm, wall gap 2 mm), synthetic
+  bureau-day: defaults 102.0 mm in 8 s, Quick Check 101.4 mm in 8 s, Print Quality First 102.2 mm in
+  31 s, Fewest Buckets (20 % limit, Part Quality 0) 56.0 mm in 85 s; all 82 parts each time. The
+  heights are what the 10 % density limit asks for.
+* **Not a regression but worth knowing:** when the box pass places every part, the search gets half
+  the time set (`Job.BOX_MORE`). On one of the owner's real buckets with many copies the lattice search
+  needs about that long, so with the defaults (1 minute) the result is either the lattice layout or
+  the box layout, by a few seconds either way, on every version from 1.8.0 on (#83).
