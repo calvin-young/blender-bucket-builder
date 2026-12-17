@@ -113,6 +113,18 @@ def test_fixed_two_sizes():
     v = referee.check(items, s.vlo, s.vhi, s.gap, s.wall_gap)
     check(v.ok, f'the exact engine agrees: {v}')
 
+
+def test_no_overlap():
+    """Parts whose footprints never overlap along the stack (small discs that would fall through the
+    hole of a frame) have no spacing (-inf): no stacks. With them the plan ran on NaN and gave a
+    3 mm "stack" of frames lying in each other, or used up the whole time budget (a real bucket at
+    Part Quality 0, 2026-12-17)."""
+    frame, disc = S.hex_nut(across=120.0, hole=100.0, thick=3.0, name='frame'), S.cylinder(10.0, 3.0, name='disc')
+    log = []
+    got = stack.build([frame, disc, frame, disc], [np.eye(3)] * 4, np.zeros(3), np.array([380.0, 284.0, 380.0]),
+                      3.0, 5.0, log=log)
+    check(got is None, 'frames and discs that never overlap make no stack (%s)' % '; '.join(log))
+
 if __name__ == '__main__':
     test_spacing_bounds()
     test_order()
@@ -120,5 +132,6 @@ if __name__ == '__main__':
     test_density_limit()
     test_not_nesting()
     test_fixed_two_sizes()
+    test_no_overlap()
     print('FAILED' if FAILS else 'all ok')
     sys.exit(1 if FAILS else 0)

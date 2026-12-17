@@ -3,6 +3,14 @@
 Versions are tagged `vX.Y.Z` on GitHub, each with a pre-release and its zip. Notes on versions
 before 1.6.4 are in `AGENTS.md` ("Working notes: state") and the GitHub releases.
 
+## Unreleased
+
+* **Fixed: at Part Quality 0 (the Fewest Buckets preset) some builds kept the quick first layout** and
+  spent the whole Time finding nothing better: when a stack was tried with parts that never overlap
+  along it (small parts that would fall through a larger one's hole), its spacing came out as minus
+  infinity and the stack planning ran on NaN until the time was up. Such parts now make no stack. The 13
+  synthetic buckets pack exactly as before.
+
 ## 1.16.1 (2026-12-12)
 
 * **Plainer problem rows and messages:** "3.0 mm  part-001 and part-002", "part-001 hits part-002",

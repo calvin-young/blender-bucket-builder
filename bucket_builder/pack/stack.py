@@ -447,6 +447,13 @@ def build(meshes, rotations, vlo, vhi, gap, wall, tighten_s=None, log=None, turn
         posed.append(best)
     poses = [b[1] for b in posed]
     S = spacings([b[2] for b in posed], [b[3] for b in posed], gap)
+    off = ~np.eye(len(S), dtype=bool)
+    if not np.isfinite(S[off]).all():
+        # a pair whose footprints never overlap has no spacing (-inf): they don't nest, and the plan
+        # below would work with NaN for the whole time budget (a real bucket at Part Quality 0)
+        if log is not None:
+            log.append('stack: some parts never overlap along the stack, no stacks')
+        return None
     thick = float(np.mean([p.hi[2] - p.lo[2] for p in poses]))
     order = chain(S)
     mean_pitch = float(np.mean([S[a, b] for a, b in zip(order, order[1:])]))
