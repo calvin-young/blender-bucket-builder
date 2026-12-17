@@ -170,6 +170,7 @@ def main(folder):
             state['iterations'] = jb.iterations
             state['height'] = float(res.height or 0.0)
             state['log'] = jb.log[-20:]
+            state['box_only'] = bool(getattr(res, 'box_only', False))
             if changed or final:
                 last[1], last[2] = jb.version, n_now
                 state['placements'] = [[p.part, p.copy, p.orientation, np.asarray(p.matrix).ravel().tolist(),

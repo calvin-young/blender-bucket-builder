@@ -378,8 +378,30 @@ class Job:
             return
         self.log.append('%6.1f s  boxes      %s: all %d parts, %.1f mm (%.1f s)'
                         % (self.elapsed, got['what'], len(got['M']), got['height'], self.elapsed - t0))
-        if self.budget is not None:
+        lb = self._box_bound(got, vol, area)
+        dens = self._stacks['density']
+        close = got['height'] <= self.BOX_CLOSE * lb or (
+            self.s.max_density and dens is not None and dens >= self.s.max_density - self.BOX_DENSITY_NEAR)
+        self._box_loose = not close
+        if not close:
+            # (#83: a box layout far above what the parts could reach: the search keeps all its time, else
+            # a slow lattice search on a slow computer leaves the box layout)
+            self.log.append('%6.1f s  boxes      %.1f mm against a bound of %.1f mm: the search keeps all its time'
+                            % (self.elapsed, got['height'], lb))
+        elif self.budget is not None:
             self.budget = min(self.budget, self.elapsed + self.BOX_MORE * self.budget)
+
+    BOX_CLOSE = 1.15          # a box layout this close to the lower bound (height) gets only BOX_MORE of a search
+    BOX_DENSITY_NEAR = 0.03   # or this close to the density limit (as a share)
+
+    def _box_bound(self, got, vol, area):
+        """About the least the packed height could be (mm): the parts' volume at the density limit (or at
+        100 %) over the floor, and the tallest part at its flattest allowed turn."""
+        lb = vol / (area * (self.s.max_density or 1.0))
+        for (i, c), (_corner, d) in got['boxes'].items():
+            e = np.asarray(d, float)
+            lb = max(lb, float(e.min()) if self.parts[i].mode == 'free' else float(e[2]))
+        return lb
 
     def _with_stacks(self, work):
         """The box pass and nesting stacks are tried first, the usual search after them; the
@@ -1901,15 +1923,20 @@ class Job:
         return d[:k]
 
     # ------------------------------------------------------------ the answer
+    def _result_is_stacks(self):
+        st = getattr(self, '_stacks', None)
+        return st is not None and (self.best is None or self.cur is None or len(st['M']) > len(self.best)
+                                   or (len(st['M']) == len(self.best)
+                                       and st['height'] + self._stacks_cost() < self._best_height()
+                                       + self._recs_pose_cost(self.best)))
+
     def result(self):
         """The best layout so far as a Result (or what the first greedy run
         has placed so far)."""
         res = Result()
         st = getattr(self, '_stacks', None)
-        if st is not None and (self.best is None or self.cur is None or len(st['M']) > len(self.best)
-                               or (len(st['M']) == len(self.best)
-                                   and st['height'] + self._stacks_cost() < self._best_height()
-                                   + self._recs_pose_cost(self.best))):
+        if self._result_is_stacks():
+            res.box_only = bool(getattr(self, '_box_loose', False))
             for (i, c), M in sorted(st['M'].items()):
                 # (stopped: a part whose orientations were never needed is not given them now, which
                 # takes a second for many different free parts; -1 is a valid answer)

@@ -148,6 +148,7 @@ class Overflow:
         res.volume = cur.volume
         res.density = cur.density
         res.log = list(cur.log)
+        res.box_only = bool(getattr(cur, 'box_only', False)) and self.bucket == 0
         return res
 
     def step(self, budget=0.05):

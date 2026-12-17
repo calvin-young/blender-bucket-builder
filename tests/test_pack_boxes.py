@@ -177,7 +177,45 @@ def main():
           % (len(cp), 'closest %.3f mm' % worst if got is not None else 'no box layout'))
 
 
+def test_box_cut():
+    """#83: when every part is in by its box, the search gets only half the time set, unless the box
+    layout is far above what the parts could reach; then it keeps all of it, and a result that is still
+    the box layout says so (box_only). workshop: 253 mm with the cut, under 100 mm without."""
+    from pack import synthetic
+    _d, parts, kw = synthetic.library()['workshop']
+    s = Settings(gap=kw['gap'], wall_gap=5.0, max_density=None, preset='rush', seed=0)
+    jb = J.Job(parts, s, workers=1, time_budget=1.0)
+    try:
+        res = jb.run()
+    finally:
+        jb.close()
+    loose = any('the search keeps all its time' in line for line in jb.log)
+    check(loose, 'workshop: the box layout is far above the bound, the search keeps its time')
+    check(res.box_only == (res.height > 150.0), 'with 1 s the result says whether it is the box layout (%.1f mm, %s)'
+          % (res.height, res.box_only))
+    jb = J.Job(parts, Settings(gap=kw['gap'], wall_gap=5.0, max_density=None, preset='rush', seed=0), workers=1,
+               time_budget=30.0)
+    try:
+        res = jb.run()
+    finally:
+        jb.close()
+    check(res.height < 100.0 and not res.box_only and not res.unplaced,
+          'with 30 s the search finds a denser layout (%.1f mm)' % res.height)
+    # a box layout already near its bound keeps the cut (sockets: tall parts, the box layout is the answer)
+    every = {**synthetic.buckets(), **synthetic.library()}
+    _d, parts, kw = every['sockets']
+    jb = J.Job(parts, Settings(gap=kw.get('gap', 2.0), wall_gap=5.0, max_density=None, preset='rush', seed=0),
+               workers=1, time_budget=10.0)
+    try:
+        res = jb.run()
+    finally:
+        jb.close()
+    check(not any('the search keeps all its time' in line for line in jb.log) and not res.box_only,
+          'sockets: the box layout is near the bound, the cut stays (%.1f mm)' % res.height)
+
+
 main()
+test_box_cut()
 print()
 if FAILS:
     print('FAILED: %d' % len(FAILS))

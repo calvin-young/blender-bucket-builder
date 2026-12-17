@@ -5,6 +5,13 @@ before 1.6.4 are in `AGENTS.md` ("Working notes: state") and the GitHub releases
 
 ## Unreleased
 
+* **The default packer no longer hands back the quick box layout when a much denser one is within
+  reach** (#83): once every part was in by its box the search got only half the time set, and on builds
+  with many copies of a few parts it often ran out just before its first layout. The search now keeps
+  all its time unless the box layout is already close to the least height the parts could take; when
+  the time still runs out, Last Result says "quick layout only: needs more Search Time for a denser
+  layout". The synthetic workshop bucket packs to 79 mm instead of 253; the other 12 as before.
+* **The quick box layout is found faster** on builds of many different parts: same layout.
 * **Fixed: at Part Quality 0 (the Fewest Buckets preset) some builds kept the quick first layout** and
   spent the whole Time finding nothing better: when a stack was tried with parts that never overlap
   along it (small parts that would fall through a larger one's hole), its spacing came out as minus

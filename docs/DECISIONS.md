@@ -729,6 +729,21 @@ At Least and Fill offer the packer more copies than exist; Fill parts go in a ti
 and are offered as many as 60 % of the bucket's volume would take (at most 400); Overflow is off while a
 part fills. Linked copies (as Alt+D) are made only for the copies the final layout places.
 
+### The box layout cuts the search only when it is near the bound (2026-12-17, #83)
+
+Since 1.6 a box pass that placed every part cut the search to half the time set (`Job.BOX_MORE`), to
+spend little on easy builds. On builds with many copies the lattice search needs about that long, so the
+result was the box layout or a much denser one by a few seconds either way (seen on one of the owner's
+real buckets; synthetic workshop: 253 mm instead of 79). Now the cut applies only when the box layout
+is within `BOX_CLOSE` (1.15) of a lower bound of the height (the parts' volume at the density limit, or
+at 100 %, over the floor; the tallest part at its flattest allowed turn) or within `BOX_DENSITY_NEAR` (3
+points) of the density limit. Otherwise the search keeps all its time; a result that is still the box
+layout is flagged (`Result.box_only`) and Last Result says "quick layout only: needs more Search Time
+for a denser layout". **Assumption, to confirm with the owner:** the rule and its numbers are the
+coordinating agent's call (2026-12-17), made for colleagues on slower computers; easy builds whose box
+layout is far from the volume bound (tall parts, low density) now use their whole time. Also: the box
+pass's extreme-point check is vectorized (several times faster on builds of many different parts, same layout).
+
 ## Tried and abandoned
 
 **Hiding the snap wireframe**

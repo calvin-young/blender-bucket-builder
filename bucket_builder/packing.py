@@ -727,6 +727,9 @@ class BUCKETBUILDER_OT_pack(Operator):
         first_h = JOB.get('first_height')
         if first_h and first_h > rep.height + 0.05 and n_buckets == 1:
             msg += " (first layout %.1f mm)" % first_h
+        if getattr(res, 'box_only', False) and self._mode == 'pack' and n_buckets == 1:
+            # (#83: the quick layout of parts by their boxes, well above what they could reach)
+            msg += "; quick layout only: needs more Search Time for a denser layout"
         if missing:
             why = sorted({u[2] for u in res.unplaced}) or ['stopped']
             msg += "; %d left beside the volume (%s)" % (missing, ", ".join(why))
@@ -1173,6 +1176,7 @@ def _result_from(r):
                                 int(row[4]) if len(row) > 4 else 0) for row in r['placements']]
     res.unplaced = [(int(i), int(c), why) for i, c, why in r['unplaced']]
     res.seconds = r.get('seconds', 0.0)
+    res.box_only = bool(r.get('box_only', False))
     return res
 
 

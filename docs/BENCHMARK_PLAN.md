@@ -350,7 +350,9 @@ process, side by side on the workstation. Height (mm) / density (%) / seconds / 
   bureau-day: defaults 102.0 mm in 8 s, Quick Check 101.4 mm in 8 s, Print Quality First 102.2 mm in
   31 s, Fewest Buckets (20 % limit, Part Quality 0) 56.0 mm in 85 s; all 82 parts each time. The
   heights are what the 10 % density limit asks for.
-* **Not a regression but worth knowing:** when the box pass places every part, the search gets half
-  the time set (`Job.BOX_MORE`). On one of the owner's real buckets with many copies the lattice search
-  needs about that long, so with the defaults (1 minute) the result is either the lattice layout or
-  the box layout, by a few seconds either way, on every version from 1.8.0 on (#83).
+* **Fixed since (#83):** when the box pass placed every part, the search got only half the time set
+  (`Job.BOX_MORE`), and on builds with many copies the lattice search needed about that long, so the
+  result was the lattice layout or the box layout by a few seconds, on every version from 1.8.0 on. The
+  cut now applies only when the box layout is near its lower bound (DECISIONS 2026-12-17). Rerun of the
+  suite: workshop 79.0 mm, 14.6 %, clean (was 253.0); the other 12 identical. Defaults in Blender on
+  bureau-day after the change: defaults and Quick Check both 102.0 mm in 2.4 s (the box pass is faster).

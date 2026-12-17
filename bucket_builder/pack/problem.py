@@ -163,6 +163,7 @@ class Result:
     height: float = 0.0
     density: float = None
     log: list = field(default_factory=list)
+    box_only: bool = False        # the quick box layout, far above the lower bound: more time may do better (#83)
 
     def items(self, parts):
         """(name, mesh, matrix) of every placement, for metrics and the referee."""
