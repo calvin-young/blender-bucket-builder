@@ -11,6 +11,10 @@ before 1.6.4 are in `AGENTS.md` ("Working notes: state") and the GitHub releases
   all its time unless the box layout is already close to the least height the parts could take; when
   the time still runs out, Last Result says "quick layout only: needs more Search Time for a denser
   layout". The synthetic workshop bucket packs to 79 mm instead of 253; the other 12 as before.
+* **Quick Check searches for 1.5 minutes** (Search Time Normal, it was Quick, at most 15 s): 15 s could
+  end before the first dense layout of a build with many copies; 1.5 minutes reach it on a computer at a
+  third of the workstation's speed. An unedited Quick Check from an earlier version is updated when the
+  add-on starts; one you edited is kept.
 * **The quick box layout is found faster** on builds of many different parts: same layout.
 * **Fixed: at Part Quality 0 (the Fewest Buckets preset) some builds kept the quick first layout** and
   spent the whole Time finding nothing better: when a stack was tried with parts that never overlap

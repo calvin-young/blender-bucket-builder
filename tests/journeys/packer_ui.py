@@ -76,7 +76,27 @@ def step_presets():
     with override():
         bpy.ops.script.execute_preset(filepath=os.path.join(folder, 'Quick_Check.py'),
                                       menu_idname="BUCKETBUILDER_PT_pack_presets")
-    check(st.pack_effort == 'QUICK', 'Quick Check preset applied', st.pack_effort)
+    check(st.pack_effort == 'STANDARD' and abs(st.pack_minutes - 1.5) < 1e-6, 'Quick Check preset applied (1.5 min)',
+          (st.pack_effort, st.pack_minutes))
+    # (#83) an unedited Quick Check of 1.16.1 or older is brought up to date; one the user edited is kept
+    pk = getattr(bb, 'packing', None)
+    qc = os.path.join(folder, 'Quick_Check.py')
+    old = "import bpy\nst = bpy.context.scene.bucket_builder\nst.pack_effort = 'QUICK'\nst.pack_overflow = True\n"
+    with open(qc, 'w', newline='\n') as f:
+        f.write(old)
+    if pk is not None:
+        pk.install_presets()
+        check("pack_minutes = 1.5" in open(qc).read(), 'an unedited old Quick Check is updated')
+        with open(qc, 'w', newline='\n') as f:
+            f.write(old + "st.pack_quality = 80\n")
+        pk.install_presets()
+        check("pack_quality = 80" in open(qc).read(), 'an edited Quick Check is kept')
+        os.remove(qc)
+        pk.install_presets()
+        check("pack_minutes = 1.5" in open(qc).read(), 'a missing Quick Check is installed again')
+    else:
+        check(False, 'packing module found for the preset installer check')
+    st.pack_effort = 'QUICK'                # (the pack below stays a quick one)
     st.clearance_mm = 5.0
     for r in area().regions:
         if r.type == 'UI':

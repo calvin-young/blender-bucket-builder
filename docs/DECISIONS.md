@@ -743,6 +743,12 @@ for a denser layout". **Assumption, to confirm with the owner:** the rule and it
 coordinating agent's call (2026-12-17), made for colleagues on slower computers; easy builds whose box
 layout is far from the volume bound (tall parts, low density) now use their whole time. Also: the box
 pass's extreme-point check is vectorized (several times faster on builds of many different parts, same layout).
+Quick Check, the starter preset, became Search Time Normal at 1.5 minutes (was Quick, at most 15 s): on
+that real build the dense layout first appears after about 20 s in one process here, so 15 s never
+reached it and a computer at a third of the speed needs about a minute (1.5 chosen for margin; the
+coordinating agent asked for "e.g. 1 minute", same assumption as above). `packing.OLD_STARTERS` holds the
+SHA-256 of starters as earlier versions shipped them: an installed copy still exactly like one is
+replaced at start-up; anything else is the user's and is never touched.
 
 ## Tried and abandoned
 

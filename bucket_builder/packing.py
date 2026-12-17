@@ -1304,16 +1304,31 @@ class BUCKETBUILDER_OT_pack_lock_packed(bpy.types.Operator):
         return {'FINISHED'}
 
 
+# SHA-256 of starter presets as earlier versions shipped them: a copy still exactly like one of these was
+# never edited by the user, so a newer starter replaces it (#83: Quick Check got 1.5 minutes in 1.16.2)
+OLD_STARTERS = {
+    'Quick_Check.py': {'5726fe11434aa037c2485a4bc2ac413bbf54a2c5b2a49df94807a6db97904698'},   # Search Time Quick
+}
+
+
 def install_presets():
-    """Copy the starter packing presets into the user's preset folder, never over one of the same name."""
+    """Copy the starter packing presets into the user's preset folder, never over one the user made or
+    edited; an unedited copy of an older starter is brought up to date."""
+    import hashlib
     import shutil
     src = os.path.join(os.path.dirname(__file__), "presets")
     try:
         dst = bpy.utils.user_resource('SCRIPTS', path=os.path.join("presets", "bucket_builder", "packing"),
                                       create=True)
         for f in os.listdir(src):
-            if f.endswith('.py') and not os.path.exists(os.path.join(dst, f)):
-                shutil.copyfile(os.path.join(src, f), os.path.join(dst, f))
+            if not f.endswith('.py'):
+                continue
+            there = os.path.join(dst, f)
+            if os.path.exists(there):
+                with open(there, 'rb') as fh:
+                    if hashlib.sha256(fh.read()).hexdigest() not in OLD_STARTERS.get(f, ()):
+                        continue                # (the user's own, or already this version's)
+            shutil.copyfile(os.path.join(src, f), there)
     except OSError:
         pass                                    # (a read-only profile: no starter presets)
 
