@@ -3,7 +3,7 @@
 Versions are tagged `vX.Y.Z` on GitHub, each with a pre-release and its zip. Notes on versions
 before 1.6.4 are in `AGENTS.md` ("Working notes: state") and the GitHub releases.
 
-## Unreleased
+## 1.17.0 (2026-12-17)
 
 * **The default packer no longer hands back the quick box layout when a much denser one is within
   reach** (#83): once every part was in by its box the search got only half the time set, and on builds
